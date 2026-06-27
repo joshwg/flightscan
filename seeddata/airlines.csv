@@ -1,0 +1,68 @@
+iata,icao,name,description,country
+AA,AAL,American Airlines,"One of the world's largest airlines, hub at DFW and MIA.",US
+DL,DAL,Delta Air Lines,"Major US carrier with global reach, hub at ATL.",US
+UA,UAL,United Airlines,"Large US carrier operating worldwide, hub at ORD and IAH.",US
+B6,JBU,JetBlue Airways,US low-cost carrier focused on leisure travelers.,US
+AS,ASA,Alaska Airlines,US carrier strong on West Coast and trans-Pacific routes.,US
+F9,FFT,Frontier Airlines,US ultra-low-cost carrier.,US
+HA,HAL,Hawaiian Airlines,US carrier specializing in Hawaii routes.,US
+G4,AAY,Allegiant Air,US leisure-focused ultra-low-cost carrier.,US
+SY,SCX,Sun Country Airlines,US low-cost leisure carrier.,US
+AC,ACA,Air Canada,Canada's largest airline with global network.,CA
+WS,WJA,WestJet,Canadian low-cost carrier.,CA
+AM,AMX,Aeromexico,Mexico's flagship carrier.,MX
+Y4,VOI,Volaris,Mexican ultra-low-cost carrier.,MX
+VB,VIV,VivaAerobus,Mexican ultra-low-cost carrier.,MX
+BA,BAW,British Airways,"UK flag carrier, member of Oneworld alliance.",GB
+LH,DLH,Lufthansa,"German flag carrier, member of Star Alliance.",DE
+AF,AFR,Air France,"French flag carrier, member of SkyTeam alliance.",FR
+KL,KLM,KLM Royal Dutch Airlines,"Dutch flag carrier, member of SkyTeam alliance.",NL
+IB,IBE,Iberia,"Spanish flag carrier, member of Oneworld alliance.",ES
+AZ,AZA,ITA Airways,Italian flag carrier (formerly Alitalia).,IT
+SK,SAS,Scandinavian Airlines,"Nordic flag carrier, member of Star Alliance.",SE
+AY,FIN,Finnair,Finnish flag carrier with strong Asia connections via HEL.,FI
+OS,AUA,Austrian Airlines,"Austrian flag carrier, member of Star Alliance.",AT
+LX,SWR,Swiss International Air Lines,"Swiss flag carrier, member of Star Alliance.",CH
+TP,TAP,TAP Air Portugal,Portuguese flag carrier.,PT
+FR,RYR,Ryanair,Europe's largest ultra-low-cost carrier.,IE
+U2,EZY,easyJet,UK-based low-cost carrier operating across Europe.,GB
+VY,VLG,Vueling,Spanish low-cost carrier.,ES
+W6,WZZ,Wizz Air,Central and Eastern European ultra-low-cost carrier.,HU
+TK,THY,Turkish Airlines,Turkey's flag carrier with one of the world's widest networks.,TR
+SU,AFL,Aeroflot,Russian flag carrier.,RU
+EK,UAE,Emirates,"Dubai-based long-haul carrier, one of the world's largest.",AE
+QR,QTR,Qatar Airways,"Qatar's flag carrier, multiple Skytrax Airline of the Year awards.",QA
+EY,ETD,Etihad Airways,Abu Dhabi's flag carrier.,AE
+FZ,FDB,flydubai,Dubai-based low-cost carrier.,AE
+GF,GFA,Gulf Air,Bahrain's flag carrier.,BH
+WY,OMA,Oman Air,Oman's flag carrier.,OM
+ET,ETH,Ethiopian Airlines,Africa's largest airline by fleet and destinations.,ET
+SA,SAA,South African Airways,South Africa's flag carrier.,ZA
+MS,MSR,EgyptAir,"Egypt's flag carrier, member of Star Alliance.",EG
+KQ,KQA,Kenya Airways,Kenya's flag carrier.,KE
+AT,RAM,Royal Air Maroc,Morocco's flag carrier.,MA
+SQ,SIA,Singapore Airlines,Singapore's flag carrier; consistently top-rated globally.,SG
+CX,CPA,Cathay Pacific,Hong Kong's flag carrier.,HK
+JL,JAL,Japan Airlines,"Japan's second largest airline, member of Oneworld.",JP
+NH,ANA,All Nippon Airways,"Japan's largest airline, member of Star Alliance.",JP
+KE,KAL,Korean Air,South Korea's flag carrier.,KR
+OZ,AAR,Asiana Airlines,"South Korea's second airline, member of Star Alliance.",KR
+CA,CCA,Air China,"China's flag carrier, member of Star Alliance.",CN
+MU,CES,China Eastern Airlines,"Major Chinese carrier, member of SkyTeam.",CN
+CZ,CSN,China Southern Airlines,Largest Chinese airline by passengers.,CN
+MH,MAS,Malaysia Airlines,Malaysia's flag carrier.,MY
+TG,THA,Thai Airways,"Thailand's flag carrier, member of Star Alliance.",TH
+GA,GIA,Garuda Indonesia,Indonesia's flag carrier.,ID
+PR,PAL,Philippine Airlines,Philippines' flag carrier.,PH
+VN,HVN,Vietnam Airlines,"Vietnam's flag carrier, member of SkyTeam.",VN
+AI,AIC,Air India,"India's flag carrier, member of Star Alliance.",IN
+6E,IGO,IndiGo,India's largest low-cost carrier.,IN
+QF,QFA,Qantas,"Australia's flag carrier, member of Oneworld.",AU
+VA,VOZ,Virgin Australia,Australia's second largest airline.,AU
+JQ,JST,Jetstar Airways,Australian low-cost carrier; Qantas subsidiary.,AU
+NZ,ANZ,Air New Zealand,"New Zealand's flag carrier, member of Star Alliance.",NZ
+LA,LAN,LATAM Airlines,South America's largest airline group.,CL
+G3,GLO,Gol Linhas Aéreas,Brazilian low-cost carrier.,BR
+AD,AZU,Azul Brazilian Airlines,Brazilian low-cost carrier.,BR
+AV,AVA,Avianca,"Colombia's flag carrier, member of Star Alliance.",CO
+CM,CMP,Copa Airlines,"Panama's flag carrier, hub at PTY.",PA

@@ -1,0 +1,41 @@
+# ── Node / Angular ────────────────────────────────────────────────────────────
+**/node_modules/
+**/dist/
+**/.angular/            # Angular CLI build cache
+**/.sass-cache/
+
+# ── Expo / React Native ───────────────────────────────────────────────────────
+**/.expo/
+**/.expo-shared/
+**/android/             # Expo bare-workflow generated native project
+**/ios/                 # Expo bare-workflow generated native project
+
+# ── Go ────────────────────────────────────────────────────────────────────────
+*.db                    # local dev databases
+*.db-shm                # SQLite WAL shared memory
+*.db-wal                # SQLite write-ahead log
+
+# ── Secrets / environment ─────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example           # keep example files in git
+
+# ── Claude Code ───────────────────────────────────────────────────────────────
+.claude/settings.local.json   # personal/machine-specific settings; do NOT commit
+# .claude/settings.json is intentionally NOT ignored — commit shared project settings
+
+# ── OS / editor artifacts ─────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/settings.json   # personal editor settings; .vscode/extensions.json is ok to commit
+
+# ── Test / coverage outputs ───────────────────────────────────────────────────
+coverage/
+*.out
+*.test
+
+# ── Logs ─────────────────────────────────────────────────────────────────────
+*.log

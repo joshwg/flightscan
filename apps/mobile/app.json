@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "FlightScan",
+    "slug": "flightscan",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.flightscan.app"
+    }
+  }
+}

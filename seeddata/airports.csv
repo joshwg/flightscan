@@ -1,0 +1,252 @@
+iata,icao,name,city,country,timezone
+ABQ,KABQ,Albuquerque International Sunport,Albuquerque,US,America/Denver
+ALB,KALB,Albany International Airport,Albany,US,America/New_York
+ANC,PANC,Ted Stevens Anchorage International Airport,Anchorage,US,America/Anchorage
+ATL,KATL,Hartsfield-Jackson Atlanta International Airport,Atlanta,US,America/New_York
+AUS,KAUS,Austin-Bergstrom International Airport,Austin,US,America/Chicago
+BDL,KBDL,Bradley International Airport,Hartford,US,America/New_York
+BHM,KBHM,Birmingham-Shuttlesworth International Airport,Birmingham,US,America/Chicago
+BNA,KBNA,Nashville International Airport,Nashville,US,America/Chicago
+BOI,KBOI,Boise Airport,Boise,US,America/Boise
+BOS,KBOS,Logan International Airport,Boston,US,America/New_York
+BTV,KBTV,Burlington International Airport,Burlington,US,America/New_York
+BUF,KBUF,Buffalo Niagara International Airport,Buffalo,US,America/New_York
+BUR,KBUR,Hollywood Burbank Airport,Burbank,US,America/Los_Angeles
+BWI,KBWI,Baltimore/Washington International Thurgood Marshall Airport,Baltimore,US,America/New_York
+CAE,KCAE,Columbia Metropolitan Airport,West Columbia,US,America/New_York
+CHS,KCHS,Charleston International Airport,Charleston,US,America/New_York
+CLE,KCLE,Cleveland Hopkins International Airport,Cleveland,US,America/New_York
+CLT,KCLT,Charlotte Douglas International Airport,Charlotte,US,America/New_York
+CMH,KCMH,John Glenn Columbus International Airport,Columbus,US,America/New_York
+CVG,KCVG,Cincinnati/Northern Kentucky International Airport,Cincinnati,US,America/New_York
+DAL,KDAL,Dallas Love Field,Dallas,US,America/Chicago
+DCA,KDCA,Ronald Reagan Washington National Airport,Washington DC,US,America/New_York
+DEN,KDEN,Denver International Airport,Denver,US,America/Denver
+DFW,KDFW,Dallas/Fort Worth International Airport,Dallas,US,America/Chicago
+DSM,KDSM,Des Moines International Airport,Des Moines,US,America/Chicago
+DTW,KDTW,Detroit Metropolitan Wayne County Airport,Detroit,US,America/Detroit
+ELP,KELP,El Paso International Airport,El Paso,US,America/Denver
+EWR,KEWR,Newark Liberty International Airport,Newark,US,America/New_York
+FAI,PAFA,Fairbanks International Airport,Fairbanks,US,America/Anchorage
+FAT,KFAT,Fresno Yosemite International Airport,Fresno,US,America/Los_Angeles
+FLL,KFLL,Fort Lauderdale-Hollywood International Airport,Fort Lauderdale,US,America/New_York
+GEG,KGEG,Spokane International Airport,Spokane,US,America/Los_Angeles
+GRR,KGRR,Gerald R. Ford International Airport,Grand Rapids,US,America/New_York
+GSO,KGSO,Piedmont Triad International Airport,Greensboro,US,America/New_York
+GSP,KGSP,Greenville-Spartanburg International Airport,Greer,US,America/New_York
+HNL,PHNL,Daniel K. Inouye International Airport,Honolulu,US,Pacific/Honolulu
+HOU,KHOU,William P. Hobby Airport,Houston,US,America/Chicago
+HSV,KHSV,Huntsville International Airport,Huntsville,US,America/Chicago
+IAD,KIAD,Washington Dulles International Airport,Washington DC,US,America/New_York
+IAH,KIAH,George Bush Intercontinental Airport,Houston,US,America/Chicago
+ICT,KICT,Wichita Dwight D. Eisenhower National Airport,Wichita,US,America/Chicago
+IND,KIND,Indianapolis International Airport,Indianapolis,US,America/Indiana/Indianapolis
+ITO,PHTO,Hilo International Airport,Hilo,US,Pacific/Honolulu
+JAX,KJAX,Jacksonville International Airport,Jacksonville,US,America/New_York
+JFK,KJFK,John F. Kennedy International Airport,New York,US,America/New_York
+KOA,PHKO,Ellison Onizuka Kona International Airport,Kona,US,Pacific/Honolulu
+LAS,KLAS,Harry Reid International Airport,Las Vegas,US,America/Los_Angeles
+LAX,KLAX,Los Angeles International Airport,Los Angeles,US,America/Los_Angeles
+LGA,KLGA,LaGuardia Airport,New York,US,America/New_York
+LIH,PHLI,Lihue Airport,Lihue,US,Pacific/Honolulu
+LIT,KLIT,Bill and Hillary Clinton National Airport,Little Rock,US,America/Chicago
+MCI,KMCI,Kansas City International Airport,Kansas City,US,America/Chicago
+MCO,KMCO,Orlando International Airport,Orlando,US,America/New_York
+MDW,KMDW,Chicago Midway International Airport,Chicago,US,America/Chicago
+MEM,KMEM,Memphis International Airport,Memphis,US,America/Chicago
+MHT,KMHT,Manchester-Boston Regional Airport,Manchester,US,America/New_York
+MIA,KMIA,Miami International Airport,Miami,US,America/New_York
+MKE,KMKE,General Mitchell International Airport,Milwaukee,US,America/Chicago
+MSN,KMSN,Dane County Regional Airport,Madison,US,America/Chicago
+MSP,KMSP,Minneapolis-Saint Paul International Airport,Minneapolis,US,America/Chicago
+MSY,KMSY,Louis Armstrong New Orleans International Airport,New Orleans,US,America/Chicago
+OAK,KOAK,Oakland Metropolitan International Airport,Oakland,US,America/Los_Angeles
+OGG,PHOG,Kahului Airport,Maui,US,Pacific/Honolulu
+OKC,KOKC,Will Rogers World Airport,Oklahoma City,US,America/Chicago
+OMA,KOMA,Eppley Airfield,Omaha,US,America/Chicago
+ORD,KORD,O'Hare International Airport,Chicago,US,America/Chicago
+ORF,KORF,Norfolk International Airport,Norfolk,US,America/New_York
+PBI,KPBI,Palm Beach International Airport,West Palm Beach,US,America/New_York
+PDX,KPDX,Portland International Airport,Portland,US,America/Los_Angeles
+PHL,KPHL,Philadelphia International Airport,Philadelphia,US,America/New_York
+PHX,KPHX,Phoenix Sky Harbor International Airport,Phoenix,US,America/Phoenix
+PIT,KPIT,Pittsburgh International Airport,Pittsburgh,US,America/New_York
+PNS,KPNS,Pensacola International Airport,Pensacola,US,America/Chicago
+PVD,KPVD,Rhode Island T.F. Green International Airport,Providence,US,America/New_York
+RDU,KRDU,Raleigh-Durham International Airport,Raleigh,US,America/New_York
+RIC,KRIC,Richmond International Airport,Richmond,US,America/New_York
+ROC,KROC,Greater Rochester International Airport,Rochester,US,America/New_York
+RSW,KRSW,Southwest Florida International Airport,Fort Myers,US,America/New_York
+SAN,KSAN,San Diego International Airport,San Diego,US,America/Los_Angeles
+SAT,KSAT,San Antonio International Airport,San Antonio,US,America/Chicago
+SAV,KSAV,Savannah/Hilton Head International Airport,Savannah,US,America/New_York
+SDF,KSDF,Louisville Muhammad Ali International Airport,Louisville,US,America/Kentucky/Louisville
+SEA,KSEA,Seattle-Tacoma International Airport,Seattle,US,America/Los_Angeles
+SFB,KSFB,Orlando Sanford International Airport,Sanford,US,America/New_York
+SFO,KSFO,San Francisco International Airport,San Francisco,US,America/Los_Angeles
+SJC,KSJC,Norman Y. Mineta San José International Airport,San Jose,US,America/Los_Angeles
+SLC,KSLC,Salt Lake City International Airport,Salt Lake City,US,America/Denver
+SMF,KSMF,Sacramento International Airport,Sacramento,US,America/Los_Angeles
+SNA,KSNA,John Wayne Airport,Santa Ana,US,America/Los_Angeles
+STL,KSTL,St. Louis Lambert International Airport,St. Louis,US,America/Chicago
+SYR,KSYR,Syracuse Hancock International Airport,Syracuse,US,America/New_York
+TPA,KTPA,Tampa International Airport,Tampa,US,America/New_York
+TUL,KTUL,Tulsa International Airport,Tulsa,US,America/Chicago
+TUS,KTUS,Tucson International Airport,Tucson,US,America/Phoenix
+TYS,KTYS,McGhee Tyson Airport,Knoxville,US,America/New_York
+XNA,KXNA,Northwest Arkansas National Airport,Bentonville,US,America/Chicago
+AUH,OMAA,Abu Dhabi International Airport,Abu Dhabi,AE,Asia/Dubai
+DWC,OMDW,Al Maktoum International Airport,Dubai,AE,Asia/Dubai
+DXB,OMDB,Dubai International Airport,Dubai,AE,Asia/Dubai
+AEP,SABE,Jorge Newbery Airfield,Buenos Aires,AR,America/Argentina/Buenos_Aires
+EZE,SAEZ,Ministro Pistarini International Airport,Buenos Aires,AR,America/Argentina/Buenos_Aires
+VIE,LOWW,Vienna International Airport,Vienna,AT,Europe/Vienna
+ADL,YPAD,Adelaide Airport,Adelaide,AU,Australia/Adelaide
+BNE,YBBN,Brisbane Airport,Brisbane,AU,Australia/Brisbane
+MEL,YMML,Melbourne Airport,Melbourne,AU,Australia/Melbourne
+PER,YPPH,Perth Airport,Perth,AU,Australia/Perth
+SYD,YSSY,Sydney Kingsford Smith Airport,Sydney,AU,Australia/Sydney
+AUA,TNCA,Queen Beatrix International Airport,Oranjestad,AW,America/Aruba
+BGI,TBPB,Grantley Adams International Airport,Bridgetown,BB,America/Barbados
+DAC,VGHS,Hazrat Shahjalal International Airport,Dhaka,BD,Asia/Dhaka
+BRU,EBBR,Brussels Airport,Brussels,BE,Europe/Brussels
+BAH,OBBI,Bahrain International Airport,Manama,BH,Asia/Bahrain
+BSB,SBBR,Brasília International Airport,Brasília,BR,America/Sao_Paulo
+CGH,SBSP,Congonhas Airport,São Paulo,BR,America/Sao_Paulo
+FOR,SBFZ,Pinto Martins International Airport,Fortaleza,BR,America/Fortaleza
+GIG,SBGL,Rio de Janeiro-Galeão International Airport,Rio de Janeiro,BR,America/Sao_Paulo
+GRU,SBGR,São Paulo/Guarulhos International Airport,São Paulo,BR,America/Sao_Paulo
+REC,SBRF,Guararapes International Airport,Recife,BR,America/Recife
+SSA,SBSV,Deputado Luís Eduardo Magalhães International Airport,Salvador,BR,America/Bahia
+NAS,MYNN,Lynden Pindling International Airport,Nassau,BS,America/Nassau
+YEG,CYEG,Edmonton International Airport,Edmonton,CA,America/Edmonton
+YHZ,CYHZ,Halifax Stanfield International Airport,Halifax,CA,America/Halifax
+YOW,CYOW,Ottawa Macdonald-Cartier International Airport,Ottawa,CA,America/Toronto
+YUL,CYUL,Montréal-Trudeau International Airport,Montreal,CA,America/Toronto
+YVR,CYVR,Vancouver International Airport,Vancouver,CA,America/Vancouver
+YWG,CYWG,Winnipeg Richardson International Airport,Winnipeg,CA,America/Winnipeg
+YYC,CYYC,Calgary International Airport,Calgary,CA,America/Edmonton
+YYZ,CYYZ,Toronto Pearson International Airport,Toronto,CA,America/Toronto
+GVA,LSGG,Geneva Airport,Geneva,CH,Europe/Zurich
+ZRH,LSZH,Zurich Airport,Zurich,CH,Europe/Zurich
+ABJ,DIAP,Félix-Houphouët-Boigny International Airport,Abidjan,CI,Africa/Abidjan
+SCL,SCEL,Arturo Merino Benítez International Airport,Santiago,CL,America/Santiago
+CAN,ZGGG,Guangzhou Baiyun International Airport,Guangzhou,CN,Asia/Shanghai
+CTU,ZUUU,Chengdu Tianfu International Airport,Chengdu,CN,Asia/Shanghai
+KMG,ZPPP,Kunming Changshui International Airport,Kunming,CN,Asia/Shanghai
+PEK,ZBAA,Beijing Capital International Airport,Beijing,CN,Asia/Shanghai
+PKX,ZBAD,Beijing Daxing International Airport,Beijing,CN,Asia/Shanghai
+PVG,ZSPD,Shanghai Pudong International Airport,Shanghai,CN,Asia/Shanghai
+SHA,ZSSS,Shanghai Hongqiao International Airport,Shanghai,CN,Asia/Shanghai
+SZX,ZGSZ,Shenzhen Bao'an International Airport,Shenzhen,CN,Asia/Shanghai
+XMN,ZSAM,Xiamen Gaoqi International Airport,Xiamen,CN,Asia/Shanghai
+BOG,SKBO,El Dorado International Airport,Bogotá,CO,America/Bogota
+MDE,SKRG,José María Córdova International Airport,Medellín,CO,America/Bogota
+SJO,MROC,Juan Santamaría International Airport,San José,CR,America/Costa_Rica
+HAV,MUHA,José Martí International Airport,Havana,CU,America/Havana
+PRG,LKPR,Václav Havel Airport Prague,Prague,CZ,Europe/Prague
+BER,EDDB,Berlin Brandenburg Airport,Berlin,DE,Europe/Berlin
+DUS,EDDL,Düsseldorf Airport,Dusseldorf,DE,Europe/Berlin
+FRA,EDDF,Frankfurt Airport,Frankfurt,DE,Europe/Berlin
+HAM,EDDH,Hamburg Airport,Hamburg,DE,Europe/Berlin
+MUC,EDDM,Munich Airport,Munich,DE,Europe/Berlin
+CPH,EKCH,Copenhagen Airport,Copenhagen,DK,Europe/Copenhagen
+SDQ,MDSD,Las Américas International Airport,Santo Domingo,DO,America/Santo_Domingo
+GYE,SEGU,José Joaquín de Olmedo International Airport,Guayaquil,EC,America/Guayaquil
+UIO,SEQM,Mariscal Sucre International Airport,Quito,EC,America/Guayaquil
+CAI,HECA,Cairo International Airport,Cairo,EG,Africa/Cairo
+BCN,LEBL,Barcelona El Prat Airport,Barcelona,ES,Europe/Madrid
+MAD,LEMD,Adolfo Suárez Madrid-Barajas Airport,Madrid,ES,Europe/Madrid
+ADD,HAAB,Addis Ababa Bole International Airport,Addis Ababa,ET,Africa/Addis_Ababa
+HEL,EFHK,Helsinki Airport,Helsinki,FI,Europe/Helsinki
+NAN,NFFN,Nadi International Airport,Nadi,FJ,Pacific/Fiji
+CDG,LFPG,Charles de Gaulle Airport,Paris,FR,Europe/Paris
+ORY,LFPO,Orly Airport,Paris,FR,Europe/Paris
+EDI,EGPH,Edinburgh Airport,Edinburgh,GB,Europe/London
+LGW,EGKK,Gatwick Airport,London,GB,Europe/London
+LHR,EGLL,Heathrow Airport,London,GB,Europe/London
+LTN,EGGW,London Luton Airport,London,GB,Europe/London
+MAN,EGCC,Manchester Airport,Manchester,GB,Europe/London
+STN,EGSS,London Stansted Airport,London,GB,Europe/London
+ACC,DGAA,Kotoka International Airport,Accra,GH,Africa/Accra
+ATH,LGAV,Athens International Airport,Athens,GR,Europe/Athens
+GUA,MGGT,La Aurora International Airport,Guatemala City,GT,America/Guatemala
+HKG,VHHH,Hong Kong International Airport,Hong Kong,HK,Asia/Hong_Kong
+BUD,LHBP,Budapest Ferenc Liszt International Airport,Budapest,HU,Europe/Budapest
+CGK,WIII,Soekarno-Hatta International Airport,Jakarta,ID,Asia/Jakarta
+DPS,WADD,Ngurah Rai International Airport,Bali,ID,Asia/Makassar
+DUB,EIDW,Dublin Airport,Dublin,IE,Europe/Dublin
+TLV,LLBG,Ben Gurion International Airport,Tel Aviv,IL,Asia/Jerusalem
+BLR,VOBL,Kempegowda International Airport,Bangalore,IN,Asia/Kolkata
+BOM,VABB,Chhatrapati Shivaji Maharaj International Airport,Mumbai,IN,Asia/Kolkata
+CCU,VECC,Netaji Subhas Chandra Bose International Airport,Kolkata,IN,Asia/Kolkata
+COK,VOCI,Cochin International Airport,Kochi,IN,Asia/Kolkata
+DEL,VIDP,Indira Gandhi International Airport,New Delhi,IN,Asia/Kolkata
+HYD,VOHS,Rajiv Gandhi International Airport,Hyderabad,IN,Asia/Kolkata
+MAA,VOMM,Chennai International Airport,Chennai,IN,Asia/Kolkata
+FCO,LIRF,Leonardo da Vinci International Airport,Rome,IT,Europe/Rome
+MXP,LIMC,Milan Malpensa Airport,Milan,IT,Europe/Rome
+VCE,LIPZ,Venice Marco Polo Airport,Venice,IT,Europe/Rome
+MBJ,MKJS,Sangster International Airport,Montego Bay,JM,America/Jamaica
+AMM,OJAI,Queen Alia International Airport,Amman,JO,Asia/Amman
+CTS,RJCC,New Chitose Airport,Sapporo,JP,Asia/Tokyo
+HND,RJTT,Tokyo Haneda Airport,Tokyo,JP,Asia/Tokyo
+KIX,RJBB,Kansai International Airport,Osaka,JP,Asia/Tokyo
+NRT,RJAA,Narita International Airport,Tokyo,JP,Asia/Tokyo
+NBO,HKJK,Jomo Kenyatta International Airport,Nairobi,KE,Africa/Nairobi
+PNH,VDPP,Phnom Penh International Airport,Phnom Penh,KH,Asia/Phnom_Penh
+GMP,RKSS,Gimpo International Airport,Seoul,KR,Asia/Seoul
+ICN,RKSI,Incheon International Airport,Seoul,KR,Asia/Seoul
+KWI,OKBK,Kuwait International Airport,Kuwait City,KW,Asia/Kuwait
+BEY,OLBA,Beirut-Rafic Hariri International Airport,Beirut,LB,Asia/Beirut
+CMB,VCBI,Bandaranaike International Airport,Colombo,LK,Asia/Colombo
+CMN,GMMN,Mohammed V International Airport,Casablanca,MA,Africa/Casablanca
+RGN,VYYY,Yangon International Airport,Yangon,MM,Asia/Rangoon
+CUN,MMUN,Cancún International Airport,Cancun,MX,America/Cancun
+GDL,MMGL,Miguel Hidalgo y Costilla International Airport,Guadalajara,MX,America/Mexico_City
+MEX,MMMX,Benito Juárez International Airport,Mexico City,MX,America/Mexico_City
+MTY,MMMY,General Mariano Escobedo International Airport,Monterrey,MX,America/Mexico_City
+PVR,MMPR,Licenciado Gustavo Díaz Ordaz International Airport,Puerto Vallarta,MX,America/Mexico_City
+KUL,WMKK,Kuala Lumpur International Airport,Kuala Lumpur,MY,Asia/Kuala_Lumpur
+ABV,DNAA,Nnamdi Azikiwe International Airport,Abuja,NG,Africa/Lagos
+LOS,DNMM,Murtala Muhammed International Airport,Lagos,NG,Africa/Lagos
+AMS,EHAM,Amsterdam Airport Schiphol,Amsterdam,NL,Europe/Amsterdam
+OSL,ENGM,Oslo Gardermoen Airport,Oslo,NO,Europe/Oslo
+KTM,VNKT,Tribhuvan International Airport,Kathmandu,NP,Asia/Kathmandu
+AKL,NZAA,Auckland Airport,Auckland,NZ,Pacific/Auckland
+CHC,NZCH,Christchurch Airport,Christchurch,NZ,Pacific/Auckland
+WLG,NZWN,Wellington International Airport,Wellington,NZ,Pacific/Auckland
+MCT,OOMS,Muscat International Airport,Muscat,OM,Asia/Muscat
+PTY,MPTO,Tocumen International Airport,Panama City,PA,America/Panama
+LIM,SPJC,Jorge Chávez International Airport,Lima,PE,America/Lima
+PPT,NTAA,Fa'a'ā International Airport,Papeete,PF,Pacific/Tahiti
+MNL,RPLL,Ninoy Aquino International Airport,Manila,PH,Asia/Manila
+WAW,EPWA,Warsaw Chopin Airport,Warsaw,PL,Europe/Warsaw
+SJU,TJSJ,Luis Muñoz Marín International Airport,San Juan,PR,America/Puerto_Rico
+LIS,LPPT,Humberto Delgado Airport,Lisbon,PT,Europe/Lisbon
+OPO,LPPR,Francisco Sá Carneiro Airport,Porto,PT,Europe/Lisbon
+DOH,OTHH,Hamad International Airport,Doha,QA,Asia/Qatar
+OTP,LROP,Henri Coandă International Airport,Bucharest,RO,Europe/Bucharest
+DME,UUDD,Domodedovo International Airport,Moscow,RU,Europe/Moscow
+LED,ULLI,Pulkovo Airport,Saint Petersburg,RU,Europe/Moscow
+SVO,UUEE,Sheremetyevo International Airport,Moscow,RU,Europe/Moscow
+JED,OEJN,King Abdulaziz International Airport,Jeddah,SA,Asia/Riyadh
+RUH,OERK,King Khalid International Airport,Riyadh,SA,Asia/Riyadh
+ARN,ESSA,Stockholm Arlanda Airport,Stockholm,SE,Europe/Stockholm
+SIN,WSSS,Singapore Changi Airport,Singapore,SG,Asia/Singapore
+SAL,MSLP,El Salvador International Airport,San Salvador,SV,America/El_Salvador
+BKK,VTBS,Suvarnabhumi Airport,Bangkok,TH,Asia/Bangkok
+DMK,VTBD,Don Mueang International Airport,Bangkok,TH,Asia/Bangkok
+HKT,VTSP,Phuket International Airport,Phuket,TH,Asia/Bangkok
+IST,LTFM,Istanbul Airport,Istanbul,TR,Europe/Istanbul
+SAW,LTFJ,Sabiha Gökçen International Airport,Istanbul,TR,Europe/Istanbul
+POS,TTPP,Piarco International Airport,Port of Spain,TT,America/Port_of_Spain
+DAR,HTDA,Julius Nyerere International Airport,Dar es Salaam,TZ,Africa/Dar_es_Salaam
+MVD,SUAA,Carrasco International Airport,Montevideo,UY,America/Montevideo
+CCS,SVMI,Simón Bolívar International Airport,Caracas,VE,America/Caracas
+DAD,VVDN,Da Nang International Airport,Da Nang,VN,Asia/Ho_Chi_Minh
+HAN,VVNB,Noi Bai International Airport,Hanoi,VN,Asia/Ho_Chi_Minh
+SGN,VVTS,Tan Son Nhat International Airport,Ho Chi Minh City,VN,Asia/Ho_Chi_Minh
+CPT,FACT,Cape Town International Airport,Cape Town,ZA,Africa/Johannesburg
+DUR,FALE,King Shaka International Airport,Durban,ZA,Africa/Johannesburg
+JNB,FAOR,O.R. Tambo International Airport,Johannesburg,ZA,Africa/Johannesburg

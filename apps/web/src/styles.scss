@@ -1,0 +1,61 @@
+/* ── Tailwind ──────────────────────────────────────────────────────────────────
+   Built at compile-time by PostCSS (postcss.config.js + tailwind.config.js).
+   NOT loaded from CDN — only the classes actually used are emitted.           */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Global resets ────────────────────────────────────────────────────────────
+   Tailwind preflight is disabled (to avoid fighting Angular Material),
+   so we re-apply the single most important reset manually: border-box.
+   Without it, w-full inputs with px-* padding overflow their containers.     */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: #f3f4f6; /* Tailwind gray-100 */
+  color: #1f2937;            /* Tailwind gray-800 */
+}
+
+/* Slim scrollbars */
+::-webkit-scrollbar        { width: 6px; height: 6px; }
+::-webkit-scrollbar-track  { background: transparent; }
+::-webkit-scrollbar-thumb  { background: rgba(0,0,0,.18); border-radius: 3px; }
+
+/* ── Angular Material overlay overrides ────────────────────────────────────────
+   Keep dialog / menu / snackbar visually clean with our palette.             */
+
+/* Dialog container — white card with shadow */
+.mat-mdc-dialog-container .mdc-dialog__surface {
+  border-radius: 0.75rem !important;
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+/* Snackbar — dark bar at bottom */
+.mat-mdc-snack-bar-container {
+  --mdc-snackbar-container-color: #1e293b;
+  --mdc-snackbar-supporting-text-color: #f8fafc;
+}
+
+/* Autocomplete panel */
+.mat-mdc-autocomplete-panel {
+  border-radius: 0.5rem !important;
+  box-shadow: 0 4px 20px rgba(0,0,0,.12) !important;
+}
+
+/* Menu panel */
+.mat-mdc-menu-panel {
+  border-radius: 0.5rem !important;
+  box-shadow: 0 4px 20px rgba(0,0,0,.12) !important;
+  min-width: 160px !important;
+}
+.mat-mdc-menu-item {
+  font-family: 'Inter', system-ui, sans-serif !important;
+  font-size: 0.875rem !important;
+}
