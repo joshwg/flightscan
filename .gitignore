@@ -1,28 +1,33 @@
 # ── Node / Angular ────────────────────────────────────────────────────────────
 **/node_modules/
 **/dist/
-**/.angular/            # Angular CLI build cache
+# Angular CLI build cache
+**/.angular/
 **/.sass-cache/
 
 # ── Expo / React Native ───────────────────────────────────────────────────────
 **/.expo/
 **/.expo-shared/
-**/android/             # Expo bare-workflow generated native project
-**/ios/                 # Expo bare-workflow generated native project
+# Expo bare-workflow generated native projects
+**/android/
+**/ios/
 
 # ── Go ────────────────────────────────────────────────────────────────────────
-*.db                    # local dev databases
-*.db-shm                # SQLite WAL shared memory
-*.db-wal                # SQLite write-ahead log
+# Local dev databases (prod DB lives on Railway volume)
+*.db
+*.db-shm
+*.db-wal
 
 # ── Secrets / environment ─────────────────────────────────────────────────────
 .env
 .env.*
-!.env.example           # keep example files in git
+# Keep example files in git
+!.env.example
 
 # ── Claude Code ───────────────────────────────────────────────────────────────
-.claude/settings.local.json   # personal/machine-specific settings; do NOT commit
-# .claude/settings.json is intentionally NOT ignored — commit shared project settings
+# Personal/machine-specific settings — do NOT commit
+.claude/settings.local.json
+# .claude/settings.json is intentionally NOT ignored (shared project settings)
 
 # ── OS / editor artifacts ─────────────────────────────────────────────────────
 .DS_Store
@@ -30,12 +35,13 @@ Thumbs.db
 *.swp
 *.swo
 .idea/
-.vscode/settings.json   # personal editor settings; .vscode/extensions.json is ok to commit
+# Personal editor settings (.vscode/extensions.json is fine to commit)
+.vscode/settings.json
 
 # ── Test / coverage outputs ───────────────────────────────────────────────────
 coverage/
 *.out
 *.test
 
-# ── Logs ─────────────────────────────────────────────────────────────────────
+# ── Logs ──────────────────────────────────────────────────────────────────────
 *.log

@@ -44,6 +44,32 @@ export interface PriceSnapshot {
   deepLink: string;
 }
 
+export interface DailyPrice {
+  date: string;        // "2026-06-01"
+  priceCents: number;
+  currency: string;
+}
+
+export interface WindowPrice {
+  flightDate: string;        // "2026-10-13"
+  priceCents: number;
+  currency: string;
+  isExactDate: boolean;      // true = the originally requested departure date
+  isLowestInWindow: boolean; // true = cheapest date in the flex window
+}
+
+export interface PriceStats {
+  hasData: boolean;
+  currentPriceCents: number;
+  lowestPriceCents: number;
+  highestPriceCents: number;
+  currency: string;
+  lastUpdated: string;
+  dailySeries: DailyPrice[];
+  /** Populated for flex-date searches: per-date prices from the last sweep. */
+  windowPrices: WindowPrice[];
+}
+
 export interface RunResult {
   searchId: number;
   priceImproved: boolean;

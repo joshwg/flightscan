@@ -46,11 +46,17 @@ func New(cfg config.Config) (*App, error) {
 		return nil, fmt.Errorf("bootstrap admin: %w", err)
 	}
 
+	provider, err := search.NewProvider(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("flight provider: %w", err)
+	}
+	log.Printf("flight provider: %s", provider.Name())
+
 	notifier := notify.NewMultiplexer(
 		notify.NewEmailSender(cfg.EmailFromAddress),
 		notify.NewSMSSender(cfg.ClickSendSender),
 	)
-	service := search.NewService(repository, notifier)
+	service := search.NewService(repository, notifier, provider)
 	router := httpapi.NewRouter(repository, service)
 
 	server := &http.Server{

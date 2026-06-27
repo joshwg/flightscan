@@ -55,7 +55,8 @@ func (r *Router) routes() {
 	r.mux.Handle("PUT /api/searches/{id}",           r.auth(r.handleUpdateSearch))
 	r.mux.Handle("DELETE /api/searches/{id}",        r.auth(r.handleDeleteSearch))
 	r.mux.Handle("POST /api/searches/{id}/run",      r.auth(r.handleRunSearch))
-	r.mux.Handle("GET /api/searches/{id}/snapshots", r.auth(r.handleListSnapshots))
+	r.mux.Handle("GET /api/searches/{id}/snapshots",   r.auth(r.handleListSnapshots))
+	r.mux.Handle("GET /api/searches/{id}/price-stats", r.auth(r.handleGetPriceStats))
 }
 
 // ─── Health ───────────────────────────────────────────────────────────────────
@@ -332,6 +333,20 @@ func (r *Router) handleListSnapshots(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, snaps)
+}
+
+func (r *Router) handleGetPriceStats(w http.ResponseWriter, req *http.Request) {
+	id, err := pathID(req, "id")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	stats, err := r.repo.GetPriceStats(req.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, stats)
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

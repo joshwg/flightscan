@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"math/rand/v2"
 	"sort"
 	"strings"
 	"time"
@@ -19,10 +18,11 @@ import (
 type Service struct {
 	repo     *db.Repository
 	notifier *notify.Multiplexer
+	provider Provider
 }
 
-func NewService(repo *db.Repository, notifier *notify.Multiplexer) *Service {
-	return &Service{repo: repo, notifier: notifier}
+func NewService(repo *db.Repository, notifier *notify.Multiplexer, provider Provider) *Service {
+	return &Service{repo: repo, notifier: notifier, provider: provider}
 }
 
 // ─── SearchKey ────────────────────────────────────────────────────────────────
@@ -71,34 +71,15 @@ func keyFor(s model.FlightSearch) SearchKey {
 	}
 }
 
-// ─── PriceResult ─────────────────────────────────────────────────────────────
-
-// PriceResult is the raw data returned by the flights provider for one query.
-// It is independent of which FlightSearch triggered it.
-type PriceResult struct {
-	Currency        string
-	TotalPriceCents int
-	ObservedAt      time.Time
-	Provider        string
-	DeepLink        string
-	RawPayload      map[string]any
-}
-
-// fetchPrice queries the flights provider for the given search.
-// Replace the body of this function when wiring a real provider.
-func (s *Service) fetchPrice(_ context.Context, template model.FlightSearch) (PriceResult, error) {
-	return mockFetch(template), nil
-}
-
 // ─── RunResult ────────────────────────────────────────────────────────────────
 
 // RunResult is returned when a single search is run on-demand from the API.
 type RunResult struct {
-	SearchID        int64                `json:"searchId"`
-	PriceImproved   bool                 `json:"priceImproved"`
-	CurrentSnapshot model.PriceSnapshot  `json:"currentSnapshot"`
+	SearchID        int64               `json:"searchId"`
+	PriceImproved   bool                `json:"priceImproved"`
+	CurrentSnapshot model.PriceSnapshot `json:"currentSnapshot"`
 	BestSnapshot    *model.PriceSnapshot `json:"bestSnapshot,omitempty"`
-	Summary         string               `json:"summary"`
+	Summary         string              `json:"summary"`
 }
 
 // ─── SweepResult ─────────────────────────────────────────────────────────────
@@ -111,10 +92,81 @@ type SweepResult struct {
 	Errors        int
 }
 
+// ─── Flex-date expansion ──────────────────────────────────────────────────────
+
+// flightDates returns all departure dates to query for a given search.
+// For flex=0 this is just the departure date itself.
+func flightDates(fs model.FlightSearch) []time.Time {
+	center := fs.DepartureDate
+	flex := fs.DepartureFlexDays
+	var dates []time.Time
+	for offset := -flex; offset <= flex; offset++ {
+		d := center.AddDate(0, 0, offset)
+		// Skip impossible round-trip combos where return would precede departure.
+		if fs.ReturnDate != nil {
+			ret := fs.ReturnDate.AddDate(0, 0, offset)
+			if !ret.After(d) {
+				continue
+			}
+		}
+		dates = append(dates, d)
+	}
+	if len(dates) == 0 {
+		dates = append(dates, center)
+	}
+	return dates
+}
+
+// fetchAllDates queries the provider for every date in the flex window and
+// returns one PriceResult per date, each tagged with its FlightDate.
+// For non-flex searches (FlexDays==0) this is a single call.
+func (s *Service) fetchAllDates(ctx context.Context, fs model.FlightSearch) ([]PriceResult, error) {
+	dates := flightDates(fs)
+	results := make([]PriceResult, 0, len(dates))
+	centerDate := fs.DepartureDate.Format("2006-01-02")
+
+	for _, dep := range dates {
+		// Build a search struct for this specific date.
+		specific := fs
+		specific.DepartureDate = dep
+		if fs.ReturnDate != nil {
+			offset := dep.Sub(fs.DepartureDate)
+			ret := fs.ReturnDate.Add(offset)
+			specific.ReturnDate = &ret
+		}
+
+		pr, err := s.provider.FetchPrice(ctx, specific)
+		if err != nil {
+			log.Printf("fetchAllDates: %s→%s on %s: %v",
+				fs.OriginAirport, fs.DestinationAirport, dep.Format("2006-01-02"), err)
+			continue
+		}
+		pr.FlightDate = dep.Format("2006-01-02")
+		_ = centerDate // used below for clarity
+		results = append(results, pr)
+	}
+
+	if len(results) == 0 {
+		return nil, fmt.Errorf("no prices returned for %s→%s", fs.OriginAirport, fs.DestinationAirport)
+	}
+	return results, nil
+}
+
+// bestResult returns the PriceResult with the lowest TotalPriceCents.
+func bestResult(results []PriceResult) PriceResult {
+	best := results[0]
+	for _, r := range results[1:] {
+		if r.TotalPriceCents < best.TotalPriceCents {
+			best = r
+		}
+	}
+	return best
+}
+
 // ─── RunSearch (on-demand) ────────────────────────────────────────────────────
 
-// RunSearch fetches a fresh price for a single tracked search and records the
-// snapshot. Used by the manual "Run" button in the UI.
+// RunSearch fetches prices for all dates in the flex window and records one
+// snapshot per date. Returns a RunResult based on the best price found.
 func (s *Service) RunSearch(ctx context.Context, searchID int64) (RunResult, error) {
 	searchItem, err := s.repo.GetSearch(ctx, searchID)
 	if err != nil {
@@ -126,28 +178,34 @@ func (s *Service) RunSearch(ctx context.Context, searchID int64) (RunResult, err
 		return RunResult{}, err
 	}
 
-	price, err := s.fetchPrice(ctx, searchItem)
+	prices, err := s.fetchAllDates(ctx, searchItem)
 	if err != nil {
 		return RunResult{}, fmt.Errorf("fetch price: %w", err)
 	}
 
-	snapshot := priceToSnapshot(searchItem.ID, price)
-	if err := s.repo.RecordSnapshot(ctx, snapshot); err != nil {
-		return RunResult{}, err
+	// Store one snapshot per flight date.
+	for _, pr := range prices {
+		snap := priceToSnapshot(searchItem.ID, pr)
+		if err := s.repo.RecordSnapshot(ctx, snap); err != nil {
+			return RunResult{}, err
+		}
 	}
+
+	best := bestResult(prices)
+	bestSnap := priceToSnapshot(searchItem.ID, best)
 
 	result := RunResult{
 		SearchID:        searchID,
-		CurrentSnapshot: snapshot,
+		CurrentSnapshot: bestSnap,
 		BestSnapshot:    previousBest,
 		Summary: fmt.Sprintf("Observed %s %s → %s at $%.2f",
 			searchItem.CabinClass, searchItem.OriginAirport,
-			searchItem.DestinationAirport, float64(snapshot.TotalPriceCents)/100),
+			searchItem.DestinationAirport, float64(best.TotalPriceCents)/100),
 	}
 
-	if previousBest == nil || snapshot.TotalPriceCents < previousBest.TotalPriceCents {
+	if previousBest == nil || best.TotalPriceCents < previousBest.TotalPriceCents {
 		result.PriceImproved = true
-		summary, err := s.notifyImprovement(ctx, searchItem, snapshot, previousBest)
+		summary, err := s.notifyImprovement(ctx, searchItem, bestSnap, previousBest)
 		if err != nil {
 			return RunResult{}, err
 		}
@@ -161,7 +219,6 @@ func (s *Service) RunSearch(ctx context.Context, searchID int64) (RunResult, err
 
 // RunDailySweep fetches prices for all active searches, deduplicating so that
 // searches with identical parameters make only one provider call.
-// The daily run hour is controlled by the DAILY_SEARCH_HOUR env var (UTC).
 func (s *Service) RunDailySweep(ctx context.Context) (SweepResult, error) {
 	searches, err := s.repo.ActiveSearches(ctx)
 	if err != nil {
@@ -180,26 +237,30 @@ func (s *Service) RunDailySweep(ctx context.Context) (SweepResult, error) {
 		UniqueRoutes:  len(groups),
 	}
 
-	log.Printf("daily sweep: %d active searches → %d unique routes",
-		result.TotalSearches, result.UniqueRoutes)
+	log.Printf("daily sweep: %d active searches → %d unique routes via %s",
+		result.TotalSearches, result.UniqueRoutes, s.provider.Name())
 
-	// ── One fetch per unique route ─────────────────────────────────────────────
+	// ── One multi-date fetch per unique route ─────────────────────────────────
 	for key, group := range groups {
-		price, err := s.fetchPrice(ctx, group[0]) // representative search
+		// Use first search in the group as the template for date expansion.
+		prices, err := s.fetchAllDates(ctx, group[0])
 		if err != nil {
 			log.Printf("daily sweep: fetch failed %s→%s (%s): %v",
 				key.Origin, key.Destination, key.CabinClass, err)
 			result.Errors++
 			continue
 		}
+		best := bestResult(prices)
 
-		// Distribute the fetched price to every search that shares this key.
+		// Distribute all per-date snapshots to every search sharing this key.
 		for _, fs := range group {
-			snapshot := priceToSnapshot(fs.ID, price)
-			if err := s.repo.RecordSnapshot(ctx, snapshot); err != nil {
-				log.Printf("daily sweep: record snapshot searchID=%d: %v", fs.ID, err)
-				result.Errors++
-				continue
+			for _, pr := range prices {
+				snap := priceToSnapshot(fs.ID, pr)
+				if err := s.repo.RecordSnapshot(ctx, snap); err != nil {
+					log.Printf("daily sweep: record snapshot searchID=%d date=%s: %v",
+						fs.ID, pr.FlightDate, err)
+					result.Errors++
+				}
 			}
 
 			previousBest, err := s.repo.BestSnapshot(ctx, fs.ID)
@@ -209,9 +270,10 @@ func (s *Service) RunDailySweep(ctx context.Context) (SweepResult, error) {
 				continue
 			}
 
-			if previousBest == nil || snapshot.TotalPriceCents < previousBest.TotalPriceCents {
+			bestSnap := priceToSnapshot(fs.ID, best)
+			if previousBest == nil || best.TotalPriceCents < previousBest.TotalPriceCents {
 				result.Improved++
-				if _, err := s.notifyImprovement(ctx, fs, snapshot, previousBest); err != nil {
+				if _, err := s.notifyImprovement(ctx, fs, bestSnap, previousBest); err != nil {
 					log.Printf("daily sweep: notify searchID=%d: %v", fs.ID, err)
 					result.Errors++
 				}
@@ -225,8 +287,6 @@ func (s *Service) RunDailySweep(ctx context.Context) (SweepResult, error) {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-// notifyImprovement fires notifications and records them in the DB.
-// Returns the human-readable summary string.
 func (s *Service) notifyImprovement(
 	ctx context.Context,
 	fs model.FlightSearch,
@@ -237,13 +297,10 @@ func (s *Service) notifyImprovement(
 	if err != nil {
 		return "", fmt.Errorf("get user: %w", err)
 	}
-
 	summary := buildImprovementSummary(fs, snapshot, previousBest)
-
 	for _, notifyErr := range s.notifier.NotifyPriceDrop(ctx, user, fs, summary) {
 		return "", notifyErr
 	}
-
 	for _, channel := range notificationChannels(user) {
 		if err := s.repo.CreateNotification(ctx, model.Notification{
 			UserID:    user.ID,
@@ -256,7 +313,6 @@ func (s *Service) notifyImprovement(
 			return "", fmt.Errorf("create notification: %w", err)
 		}
 	}
-
 	return summary, nil
 }
 
@@ -268,15 +324,16 @@ func priceToSnapshot(searchID int64, p PriceResult) model.PriceSnapshot {
 		ObservedAt:      p.ObservedAt,
 		Provider:        p.Provider,
 		DeepLink:        p.DeepLink,
+		FlightDate:      p.FlightDate,
 		RawPayload:      p.RawPayload,
 	}
 }
 
 func buildImprovementSummary(fs model.FlightSearch, snapshot model.PriceSnapshot, previousBest *model.PriceSnapshot) string {
+	cabin := strings.ToTitle(fs.CabinClass[:1]) + fs.CabinClass[1:]
 	parts := []string{
 		fmt.Sprintf("%s %s → %s now $%.2f",
-			strings.ToTitle(fs.CabinClass[:1])+fs.CabinClass[1:],
-			fs.OriginAirport, fs.DestinationAirport,
+			cabin, fs.OriginAirport, fs.DestinationAirport,
 			float64(snapshot.TotalPriceCents)/100),
 	}
 	if previousBest != nil {
@@ -295,30 +352,4 @@ func notificationChannels(user model.User) []string {
 		channels = append(channels, "sms")
 	}
 	return channels
-}
-
-// ─── Mock provider (replace with real provider) ───────────────────────────────
-
-func mockFetch(fs model.FlightSearch) PriceResult {
-	base := 18500 + rand.IntN(65000)
-	switch fs.CabinClass {
-	case "business":
-		base += 55000
-	case "first":
-		base += 120000
-	}
-	if fs.TripType == "round_trip" {
-		base *= 2
-	}
-	if fs.DirectOnly {
-		base += 7000
-	}
-	return PriceResult{
-		Currency:        "USD",
-		TotalPriceCents: base,
-		ObservedAt:      time.Now().UTC(),
-		Provider:        "mock-provider",
-		DeepLink:        "https://example.com/book",
-		RawPayload:      map[string]any{"mock": true},
-	}
 }

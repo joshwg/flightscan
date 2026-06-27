@@ -148,6 +148,42 @@ func (f *FlightSearch) Validate() error {
 
 // ─── PriceSnapshot & Notification ─────────────────────────────────────────────
 
+// ─── PriceStats ───────────────────────────────────────────────────────────────
+
+// DailyPrice is the last recorded price on a single UTC calendar day.
+type DailyPrice struct {
+	Date       string `json:"date"`       // "2026-06-01"
+	PriceCents int    `json:"priceCents"`
+	Currency   string `json:"currency"`
+}
+
+// PriceStats is returned by GET /api/searches/{id}/price-stats.
+type PriceStats struct {
+	HasData           bool         `json:"hasData"`
+	CurrentPriceCents int          `json:"currentPriceCents"`
+	LowestPriceCents  int          `json:"lowestPriceCents"`
+	HighestPriceCents int          `json:"highestPriceCents"`
+	Currency          string       `json:"currency"`
+	LastUpdated       time.Time    `json:"lastUpdated"`
+	// DailySeries holds one entry per UTC day for the past 30 days,
+	// using the last (most recent) snapshot observed that day.
+	DailySeries []DailyPrice `json:"dailySeries"`
+	// WindowPrices is populated for flex-date searches: one entry per date in
+	// the departure window from the most recent sweep. Empty when FlexDays==0.
+	WindowPrices []WindowPrice `json:"windowPrices"`
+}
+
+// WindowPrice is a price for one specific flight date within a flex window.
+type WindowPrice struct {
+	FlightDate       string `json:"flightDate"`
+	PriceCents       int    `json:"priceCents"`
+	Currency         string `json:"currency"`
+	IsExactDate      bool   `json:"isExactDate"`
+	IsLowestInWindow bool   `json:"isLowestInWindow"`
+}
+
+// ─── PriceSnapshot ────────────────────────────────────────────────────────────
+
 type PriceSnapshot struct {
 	ID              int64          `json:"id"`
 	SearchID        int64          `json:"searchId"`
@@ -156,6 +192,9 @@ type PriceSnapshot struct {
 	ObservedAt      time.Time      `json:"observedAt"`
 	Provider        string         `json:"provider"`
 	DeepLink        string         `json:"deepLink"`
+	// FlightDate is the specific departure date this price is for (yyyy-MM-dd).
+	// Empty for pre-existing snapshots recorded before flex-date support was added.
+	FlightDate      string         `json:"flightDate,omitempty"`
 	RawPayload      map[string]any `json:"rawPayload"`
 }
 

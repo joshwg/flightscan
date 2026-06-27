@@ -1,13 +1,50 @@
-import { Component, Input, Output, EventEmitter, inject } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnInit, inject } from '@angular/core';
 import { MatMenuModule } from '@angular/material/menu';
 
-import { FlightSearch } from '../../../core/models/models';
+import { FlightSearch, PriceStats, DailyPrice, WindowPrice } from '../../../core/models/models';
+import { SearchService } from '../../../core/services/search.service';
 import { ReferenceService } from '../../../core/services/reference.service';
 import { CABIN_LABELS, CABIN_BADGE_CSS } from '../../../core/constants';
 
 type CabinMeta = { label: string; css: string };
 function cabinMeta(cls: string): CabinMeta {
   return { label: CABIN_LABELS[cls] ?? cls, css: CABIN_BADGE_CSS[cls] ?? 'bg-gray-100 text-gray-600' };
+}
+
+/** Points string + area-fill path for the sparkline SVG. */
+interface Sparkline {
+  points: string;   // for <polyline>
+  fillPath: string; // for <path> area below the line
+  dots: { cx: number; cy: number }[];
+  viewBox: string;
+}
+
+const W = 280, H = 44, PAD = 4;
+
+function buildSparkline(series: DailyPrice[]): Sparkline | null {
+  if (series.length < 2) return null;
+
+  const prices = series.map(d => d.priceCents);
+  const minP = Math.min(...prices);
+  const maxP = Math.max(...prices);
+  const range = maxP - minP || 1;
+
+  const xOf = (i: number) => PAD + (i / (series.length - 1)) * (W - PAD * 2);
+  const yOf = (p: number) => H - PAD - ((p - minP) / range) * (H - PAD * 2);
+
+  const pts = series.map((d, i) => ({ x: xOf(i), y: yOf(d.priceCents) }));
+  const points = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+
+  // Area fill: line path + close at bottom
+  const linePart = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const fillPath = `${linePart} L${pts[pts.length - 1].x.toFixed(1)},${H} L${pts[0].x.toFixed(1)},${H} Z`;
+
+  return {
+    points,
+    fillPath,
+    dots: pts.map(p => ({ cx: p.x, cy: p.y })),
+    viewBox: `0 0 ${W} ${H}`,
+  };
 }
 
 @Component({
@@ -23,7 +60,9 @@ function cabinMeta(cls: string): CabinMeta {
         <div>
           <div class="flex items-center gap-2 text-2xl font-bold text-gray-800">
             <span>{{ search.originAirport }}</span>
-            <i [class]="search.tripType === 'round_trip' ? 'fas fa-exchange-alt text-blue-400 text-sm' : 'fas fa-long-arrow-alt-right text-blue-400 text-sm'"></i>
+            <i [class]="search.tripType === 'round_trip'
+                ? 'fas fa-exchange-alt text-blue-400 text-sm'
+                : 'fas fa-long-arrow-alt-right text-blue-400 text-sm'"></i>
             <span>{{ search.destinationAirport }}</span>
           </div>
           <div class="text-xs text-gray-400 mt-0.5">
@@ -72,18 +111,105 @@ function cabinMeta(cls: string): CabinMeta {
         }
       </div>
 
+      <!-- ── Price stats ── -->
+      @if (stats?.hasData) {
+        <div class="border border-gray-100 rounded-lg bg-gray-50 px-3 pt-3 pb-2 mb-3">
+
+          <!-- Current / Low / High row -->
+          <div class="flex items-end gap-4 mb-2">
+            <div>
+              <p class="text-[10px] uppercase tracking-widest text-gray-400 mb-0.5">Current</p>
+              <p class="text-xl font-bold text-gray-800">{{ fmtPrice(stats!.currentPriceCents, stats!.currency) }}</p>
+            </div>
+            <div>
+              <p class="text-[10px] uppercase tracking-widest text-green-500 mb-0.5">Low</p>
+              <p class="text-sm font-semibold text-green-700">{{ fmtPrice(stats!.lowestPriceCents, stats!.currency) }}</p>
+            </div>
+            <div>
+              <p class="text-[10px] uppercase tracking-widest text-red-400 mb-0.5">High</p>
+              <p class="text-sm font-semibold text-red-600">{{ fmtPrice(stats!.highestPriceCents, stats!.currency) }}</p>
+            </div>
+            <div class="text-right ml-auto">
+              <p class="text-[10px] text-gray-400">{{ fmtDate(stats!.lastUpdated) }}</p>
+            </div>
+          </div>
+
+          <!-- Flex-window price table (shown when flex > 0 and data exists) -->
+          @if (stats!.windowPrices && stats!.windowPrices.length > 1) {
+            <div class="mt-2 mb-1">
+              <table class="w-full text-xs">
+                <tbody>
+                  @for (wp of stats!.windowPrices; track wp.flightDate) {
+                    <tr [class]="wp.isExactDate ? 'font-semibold' : 'text-gray-500'">
+                      <td class="py-0.5 pr-2 w-28">
+                        {{ fmtShortDate(wp.flightDate) }}
+                        @if (wp.isExactDate) {
+                          <span class="ml-1 text-gray-400 font-normal">(exact)</span>
+                        }
+                      </td>
+                      <td class="py-0.5 text-right w-20"
+                          [class.text-green-700]="wp.isLowestInWindow"
+                          [class.text-gray-700]="!wp.isLowestInWindow">
+                        {{ fmtPrice(wp.priceCents, wp.currency) }}
+                      </td>
+                      <td class="py-0.5 pl-1 w-6">
+                        @if (wp.isLowestInWindow) {
+                          <span class="text-green-600" title="Best price in window">↓</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+
+          <!-- Sparkline (30-day history) -->
+          @if (sparkline) {
+            <svg [attr.viewBox]="sparkline.viewBox"
+                 class="w-full h-11"
+                 preserveAspectRatio="none"
+                 aria-hidden="true">
+              <!-- Area fill -->
+              <path [attr.d]="sparkline.fillPath"
+                    fill="rgba(37,99,235,0.08)" stroke="none" />
+              <!-- Line -->
+              <polyline [attr.points]="sparkline.points"
+                        fill="none"
+                        stroke="#2563eb"
+                        stroke-width="1.5"
+                        stroke-linejoin="round"
+                        stroke-linecap="round" />
+              <!-- Data point dots -->
+              @for (dot of sparkline.dots; track $index) {
+                <circle [attr.cx]="dot.cx" [attr.cy]="dot.cy"
+                        r="2.5"
+                        fill="#2563eb" />
+              }
+            </svg>
+          } @else if (stats!.dailySeries.length === 1) {
+            <!-- Single data point — just show a dot centred -->
+            <div class="flex items-center justify-center h-11">
+              <span class="w-2 h-2 rounded-full bg-blue-600 inline-block"></span>
+              <span class="text-xs text-gray-400 ml-2">1 data point so far</span>
+            </div>
+          }
+
+        </div>
+      }
+
       <!-- ── Airline chips ── -->
-      @if (search.includeAirlines.length > 0 || search.excludeAirlines.length > 0) {
+      @if (include.length > 0 || exclude.length > 0) {
         <div class="flex flex-wrap items-center gap-1.5 mb-3 text-xs">
-          @if (search.includeAirlines.length > 0) {
+          @if (include.length > 0) {
             <span class="text-gray-400">Only:</span>
-            @for (a of search.includeAirlines; track a) {
+            @for (a of include; track a) {
               <span class="bg-blue-50 text-blue-600 border border-blue-200 rounded px-1.5 font-mono">{{ a }}</span>
             }
           }
-          @if (search.excludeAirlines.length > 0) {
+          @if (exclude.length > 0) {
             <span class="text-gray-400 ml-1">Excl:</span>
-            @for (a of search.excludeAirlines; track a) {
+            @for (a of exclude; track a) {
               <span class="bg-red-50 text-red-500 border border-red-200 rounded px-1.5 font-mono">{{ a }}</span>
             }
           }
@@ -105,7 +231,7 @@ function cabinMeta(cls: string): CabinMeta {
     </div>
   `,
 })
-export class SearchCardComponent {
+export class SearchCardComponent implements OnInit {
   @Input() search!: FlightSearch;
   @Input() loading = false;
 
@@ -113,9 +239,25 @@ export class SearchCardComponent {
   @Output() edit   = new EventEmitter<FlightSearch>();
   @Output() delete = new EventEmitter<number>();
 
-  private ref = inject(ReferenceService);
+  private ref       = inject(ReferenceService);
+  private searchSvc = inject(SearchService);
 
-  get cabin(): CabinMeta { return cabinMeta(this.search.cabinClass); }
+  stats:     PriceStats | null = null;
+  sparkline: Sparkline   | null = null;
+
+  ngOnInit(): void {
+    this.searchSvc.getPriceStats(this.search.id).subscribe({
+      next: s => {
+        this.stats = s;
+        this.sparkline = s.hasData ? buildSparkline(s.dailySeries) : null;
+      },
+      error: () => { /* stats are optional — card still renders without them */ },
+    });
+  }
+
+  get cabin():   CabinMeta { return cabinMeta(this.search.cabinClass); }
+  get include(): string[]  { return this.search.includeAirlines ?? []; }
+  get exclude(): string[]  { return this.search.excludeAirlines ?? []; }
 
   cityName(iata: string): string {
     return this.ref.airports.find(a => a.iata === iata)?.city ?? iata;
@@ -126,5 +268,18 @@ export class SearchCardComponent {
     const d = new Date(iso);
     return isNaN(d.getTime()) ? iso
       : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  fmtShortDate(iso: string): string {
+    if (!iso) return '';
+    const d = new Date(iso + 'T12:00:00Z');
+    return isNaN(d.getTime()) ? iso
+      : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  }
+
+  fmtPrice(cents: number, currency = 'USD'): string {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency', currency, maximumFractionDigits: 0,
+    }).format(cents / 100);
   }
 }

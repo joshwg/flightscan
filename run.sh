@@ -14,7 +14,23 @@ WEB_DIR="$REPO_DIR/apps/web"
 LOG_DIR="$HOME/.local/share/flightscan"
 DB_PATH="$LOG_DIR/flightscan.db"
 
-FLIGHTSCAN_ADMIN_PWD="test"
+# ─── Admin password ───────────────────────────────────────────────────────────
+# Set FLIGHTSCAN_ADMIN_PWD in your shell environment or in a local .env file
+# before running this script.  It is intentionally NOT hardcoded here so it
+# never ends up in git.
+#
+# Quick start:
+#   export FLIGHTSCAN_ADMIN_PWD=yourpassword
+#   bash run.sh
+#
+# Or keep it in ~/.bashrc / ~/.profile so it is always available.
+
+if [ -z "${FLIGHTSCAN_ADMIN_PWD:-}" ]; then
+  echo "ERROR: FLIGHTSCAN_ADMIN_PWD is not set."
+  echo "       Export it before running:"
+  echo "         export FLIGHTSCAN_ADMIN_PWD=yourpassword"
+  exit 1
+fi
 
 mkdir -p "$LOG_DIR"
 

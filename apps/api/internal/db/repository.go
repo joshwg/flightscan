@@ -420,23 +420,170 @@ func (r *Repository) ActiveSearches(ctx context.Context) ([]model.FlightSearch, 
 
 // ─── Snapshots & notifications ────────────────────────────────────────────────
 
+// GetPriceStats returns current, lowest, and highest prices for a search plus
+// one data point per UTC day for the past 30 days (last snapshot per day).
+func (r *Repository) GetPriceStats(ctx context.Context, searchID int64) (model.PriceStats, error) {
+	// ── Overview: current, min, max ──────────────────────────────────────────
+	overviewRow := r.db.QueryRowContext(ctx, `
+		SELECT
+			curr.total_price_cents,
+			curr.observed_at,
+			curr.currency,
+			agg.lo,
+			agg.hi
+		FROM (
+			SELECT total_price_cents, observed_at, currency
+			FROM price_snapshots
+			WHERE search_id = ?
+			ORDER BY observed_at DESC
+			LIMIT 1
+		) curr
+		JOIN (
+			SELECT MIN(total_price_cents) AS lo, MAX(total_price_cents) AS hi
+			FROM price_snapshots
+			WHERE search_id = ?
+		) agg ON 1=1
+	`, searchID, searchID)
+
+	var (
+		stats       model.PriceStats
+		observedStr string
+	)
+	err := overviewRow.Scan(
+		&stats.CurrentPriceCents,
+		&observedStr,
+		&stats.Currency,
+		&stats.LowestPriceCents,
+		&stats.HighestPriceCents,
+	)
+	if err == sql.ErrNoRows {
+		return model.PriceStats{HasData: false, DailySeries: []model.DailyPrice{}}, nil
+	}
+	if err != nil {
+		return model.PriceStats{}, fmt.Errorf("price stats overview: %w", err)
+	}
+	stats.HasData = true
+	stats.LastUpdated, _ = time.Parse(time.RFC3339, observedStr)
+
+	// ── Daily series: last price per UTC day, past 30 days ───────────────────
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT day, total_price_cents, currency
+		FROM (
+			SELECT
+				date(observed_at) AS day,
+				total_price_cents,
+				currency,
+				ROW_NUMBER() OVER (
+					PARTITION BY date(observed_at)
+					ORDER BY observed_at DESC
+				) AS rn
+			FROM price_snapshots
+			WHERE search_id = ?
+			  AND datetime(observed_at) >= datetime('now', '-30 days')
+		)
+		WHERE rn = 1
+		ORDER BY day ASC
+	`, searchID)
+	if err != nil {
+		return model.PriceStats{}, fmt.Errorf("price stats series: %w", err)
+	}
+	defer rows.Close()
+
+	stats.DailySeries = []model.DailyPrice{}
+	for rows.Next() {
+		var dp model.DailyPrice
+		if err := rows.Scan(&dp.Date, &dp.PriceCents, &dp.Currency); err != nil {
+			return model.PriceStats{}, fmt.Errorf("scan daily price: %w", err)
+		}
+		stats.DailySeries = append(stats.DailySeries, dp)
+	}
+	if err := rows.Err(); err != nil {
+		return model.PriceStats{}, err
+	}
+
+	// ── Window prices: per-flight-date prices from the most recent sweep ───────
+	// Groups snapshots by flight_date from the single most recent observed_at day
+	// that has per-date data.  Empty for non-flex searches or pre-feature data.
+	wrows, err := r.db.QueryContext(ctx, `
+		SELECT flight_date, total_price_cents, currency
+		FROM (
+			SELECT
+				flight_date,
+				total_price_cents,
+				currency,
+				ROW_NUMBER() OVER (
+					PARTITION BY flight_date
+					ORDER BY observed_at DESC
+				) AS rn
+			FROM price_snapshots
+			WHERE search_id = ?
+			  AND flight_date != ''
+			  AND date(observed_at) = (
+				  SELECT date(MAX(observed_at))
+				  FROM price_snapshots
+				  WHERE search_id = ? AND flight_date != ''
+			  )
+		)
+		WHERE rn = 1
+		ORDER BY flight_date ASC
+	`, searchID, searchID)
+	if err != nil {
+		return model.PriceStats{}, fmt.Errorf("price stats window: %w", err)
+	}
+	defer wrows.Close()
+
+	stats.WindowPrices = []model.WindowPrice{}
+	var windowMinCents int
+	var windowPricesRaw []model.WindowPrice
+	for wrows.Next() {
+		var wp model.WindowPrice
+		if err := wrows.Scan(&wp.FlightDate, &wp.PriceCents, &wp.Currency); err != nil {
+			return model.PriceStats{}, fmt.Errorf("scan window price: %w", err)
+		}
+		windowPricesRaw = append(windowPricesRaw, wp)
+		if windowMinCents == 0 || wp.PriceCents < windowMinCents {
+			windowMinCents = wp.PriceCents
+		}
+	}
+
+	// Annotate: mark which is exact date and which is the lowest.
+	if len(windowPricesRaw) > 1 { // Only show window when there are multiple dates.
+		// The "exact" date needs the search's departure date — fetch it.
+		var exactDate string
+		r.db.QueryRowContext(ctx,
+			`SELECT departure_date FROM flight_searches WHERE id = ?`, searchID,
+		).Scan(&exactDate) // best-effort; empty string if no row
+
+		for i := range windowPricesRaw {
+			wp := &windowPricesRaw[i]
+			wp.IsExactDate = (wp.FlightDate == exactDate)
+			wp.IsLowestInWindow = (wp.PriceCents == windowMinCents)
+			stats.WindowPrices = append(stats.WindowPrices, *wp)
+		}
+	}
+
+	return stats, nil
+}
+
 func (r *Repository) RecordSnapshot(ctx context.Context, snapshot model.PriceSnapshot) error {
 	payload, err := json.Marshal(snapshot.RawPayload)
 	if err != nil {
 		return fmt.Errorf("marshal raw payload: %w", err)
 	}
 	_, err = r.db.ExecContext(ctx,
-		`INSERT INTO price_snapshots (search_id, currency, total_price_cents, observed_at, provider, deeplink, raw_payload)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO price_snapshots
+		 (search_id, currency, total_price_cents, observed_at, provider, deeplink, raw_payload, flight_date)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		snapshot.SearchID, snapshot.Currency, snapshot.TotalPriceCents,
-		snapshot.ObservedAt.Format(time.RFC3339), snapshot.Provider, snapshot.DeepLink, string(payload),
+		snapshot.ObservedAt.Format(time.RFC3339), snapshot.Provider, snapshot.DeepLink,
+		string(payload), snapshot.FlightDate,
 	)
 	return err
 }
 
 func (r *Repository) BestSnapshot(ctx context.Context, searchID int64) (*model.PriceSnapshot, error) {
 	row := r.db.QueryRowContext(ctx,
-		`SELECT id, search_id, currency, total_price_cents, observed_at, provider, deeplink, raw_payload
+		`SELECT id, search_id, currency, total_price_cents, observed_at, provider, deeplink, raw_payload, flight_date
 		 FROM price_snapshots WHERE search_id = ? ORDER BY total_price_cents ASC, observed_at DESC LIMIT 1`,
 		searchID)
 	s, err := scanSnapshot(row)
@@ -451,7 +598,7 @@ func (r *Repository) BestSnapshot(ctx context.Context, searchID int64) (*model.P
 
 func (r *Repository) ListSnapshots(ctx context.Context, searchID int64) ([]model.PriceSnapshot, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT id, search_id, currency, total_price_cents, observed_at, provider, deeplink, raw_payload
+		`SELECT id, search_id, currency, total_price_cents, observed_at, provider, deeplink, raw_payload, flight_date
 		 FROM price_snapshots WHERE search_id = ? ORDER BY observed_at DESC`,
 		searchID)
 	if err != nil {
@@ -550,7 +697,7 @@ func scanSnapshot(s snapshotScanner) (model.PriceSnapshot, error) {
 	var snap model.PriceSnapshot
 	var observedAt, rawPayload string
 	if err := s.Scan(&snap.ID, &snap.SearchID, &snap.Currency, &snap.TotalPriceCents,
-		&observedAt, &snap.Provider, &snap.DeepLink, &rawPayload); err != nil {
+		&observedAt, &snap.Provider, &snap.DeepLink, &rawPayload, &snap.FlightDate); err != nil {
 		return model.PriceSnapshot{}, fmt.Errorf("scan snapshot: %w", err)
 	}
 	snap.ObservedAt, _ = time.Parse(time.RFC3339, observedAt)
@@ -568,7 +715,8 @@ func (r *Repository) loadAirlines(ctx context.Context, searchID int64) (airlines
 	}
 	defer rows.Close()
 
-	var result airlinesSet
+	// Initialise to empty slices (not nil) so JSON encodes as [] not null.
+	result := airlinesSet{include: []string{}, exclude: []string{}}
 	for rows.Next() {
 		var code, mode string
 		if err := rows.Scan(&code, &mode); err != nil {

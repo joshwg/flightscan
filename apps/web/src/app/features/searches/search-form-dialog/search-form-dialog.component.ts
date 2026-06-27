@@ -335,7 +335,7 @@ export class SearchFormDialogComponent implements OnInit {
       originAirport:       ['', [Validators.required, airportValidator]],
       destinationAirport:  ['', [Validators.required, airportValidator]],
       directOnly:          [false],
-      tripType:            ['one_way', Validators.required],
+      tripType:            ['round_trip', Validators.required],
       departureDate:       ['', Validators.required],
       departureFlexDays:   [0],
       returnDate:          [''],
@@ -355,6 +355,17 @@ export class SearchFormDialogComponent implements OnInit {
       if (type === 'round_trip') { ctrl.setValidators(Validators.required); }
       else { ctrl.clearValidators(); ctrl.setValue(''); }
       ctrl.updateValueAndValidity();
+    });
+
+    // Auto-default return date to departure + 1 day for round trips.
+    this.form.get('departureDate')!.valueChanges.subscribe(depDate => {
+      const retCtrl  = this.form.get('returnDate')!;
+      const tripType = this.form.get('tripType')?.value;
+      if (depDate && !retCtrl.value && tripType === 'round_trip') {
+        const dep = new Date(depDate + 'T00:00:00');
+        dep.setDate(dep.getDate() + 1);
+        retCtrl.setValue(dep.toISOString().substring(0, 10));
+      }
     });
 
     if (this.data.search) {

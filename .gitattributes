@@ -1,0 +1,63 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# .gitattributes
+#
+# Ensures consistent line endings and file modes across Windows, macOS, Linux.
+# These rules override per-machine git config.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Default: store all text files with LF in the repo.
+# Git will convert to the platform's native ending on checkout.
+* text=auto eol=lf
+
+# Force LF for source files that must stay LF everywhere
+# (shell scripts, Go, TypeScript, JSON, YAML, HTML, SCSS, Markdown)
+*.sh         text eol=lf
+*.go         text eol=lf
+*.ts         text eol=lf
+*.tsx        text eol=lf
+*.js         text eol=lf
+*.mjs        text eol=lf
+*.json       text eol=lf
+*.jsonc      text eol=lf
+*.yaml       text eol=lf
+*.yml        text eol=lf
+*.html       text eol=lf
+*.htm        text eol=lf
+*.css        text eol=lf
+*.scss       text eol=lf
+*.sass       text eol=lf
+*.md         text eol=lf
+*.mdx        text eol=lf
+*.toml       text eol=lf
+*.env        text eol=lf
+*.env.*      text eol=lf
+*.mod        text eol=lf
+*.sum        text eol=lf
+*.sql        text eol=lf
+*.gitignore  text eol=lf
+Makefile     text eol=lf
+Dockerfile   text eol=lf
+
+# Shell scripts: must be LF and should not be treated as binary
+*.sh         text eol=lf
+
+# Binary files — never mangle
+*.png        binary
+*.jpg        binary
+*.jpeg       binary
+*.gif        binary
+*.ico        binary
+*.svg        binary
+*.woff       binary
+*.woff2      binary
+*.ttf        binary
+*.eot        binary
+*.otf        binary
+*.pdf        binary
+*.zip        binary
+*.tar        binary
+*.gz         binary
+
+# Execute bit: let core.fileMode=false handle Windows permission noise locally.
+# Shell scripts committed to this repo are intentionally executable on Linux/CI.
+*.sh   text eol=lf

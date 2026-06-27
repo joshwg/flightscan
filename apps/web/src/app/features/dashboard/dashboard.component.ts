@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { AuthService } from '../../core/services/auth.service';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -30,7 +31,7 @@ import { SearchFormDialogComponent } from '../searches/search-form-dialog/search
   template: `
     <div class="flex flex-col h-screen bg-gray-100">
 
-      <!-- ── Navbar — matches reference: bg-blue-700, FA plane icon, Actions dropdown ── -->
+      <!-- ── Navbar ── -->
       <nav class="bg-blue-700 text-white shadow flex-none z-10">
         <div class="max-w-5xl mx-auto px-4 py-3 flex justify-between items-center">
           <a routerLink="/dashboard"
@@ -38,7 +39,7 @@ import { SearchFormDialogComponent } from '../searches/search-form-dialog/search
             <i class="fas fa-plane-departure"></i>
             FlightScan
           </a>
-          <div class="relative flex items-center gap-2 text-sm">
+          <div class="flex items-center gap-2 text-sm">
             <span class="opacity-80 mr-1 hidden sm:inline">{{ auth.currentUser()?.name }}</span>
             <button [matMenuTriggerFor]="navMenu"
                     class="flex items-center gap-1 bg-blue-600 hover:bg-blue-800 px-3 py-1 rounded
@@ -69,64 +70,47 @@ import { SearchFormDialogComponent } from '../searches/search-form-dialog/search
         <mat-progress-bar mode="indeterminate" class="flex-none" />
       }
 
-      <!-- ── Body: sidebar + main ── -->
-      <div class="flex flex-1 overflow-hidden">
+      <!-- ── MOBILE layout (pointer: coarse — touch devices) ── -->
+      @if (isMobile()) {
+        <div class="flex-1 overflow-y-auto">
+          <div class="max-w-5xl mx-auto px-4 py-6">
 
-        <!-- Sidebar: user list -->
-        <aside class="w-64 bg-white shadow-sm border-r border-gray-200 flex flex-col overflow-y-auto flex-none">
-          <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-            <span class="text-xs font-bold text-gray-500 uppercase tracking-widest">Users</span>
-            @if (auth.isAdmin()) {
-              <button (click)="openAddUser()"
-                      title="Add user"
-                      class="text-gray-500 hover:text-blue-600 transition-colors p-1">
-                <i class="fas fa-plus text-sm"></i>
-              </button>
+            <!-- User selector (admin only) -->
+            @if (auth.isAdmin() && users().length > 1) {
+              <div class="mb-4">
+                <label class="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">
+                  Viewing user
+                </label>
+                <select
+                  class="shadow border rounded w-full py-2 px-3 text-sm text-gray-700
+                         focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                  (change)="selectUser(+$any($event.target).value)"
+                >
+                  @for (u of users(); track u.id) {
+                    <option [value]="u.id" [selected]="u.id === selectedUserId()">
+                      {{ u.name }}{{ u.email ? ' — ' + u.email : '' }}
+                    </option>
+                  }
+                </select>
+              </div>
             }
-          </div>
-          <app-user-list
-            [users]="users()"
-            [selectedUserId]="selectedUserId()"
-            (userSelected)="selectUser($event)"
-            (editUser)="openEditUser($event)"
-            (deleteUser)="handleDeleteUser($event)"
-          />
-        </aside>
-
-        <!-- Main: search grid -->
-        <main class="flex-1 overflow-y-auto flex flex-col">
-          <div class="flex-1 max-w-5xl w-full mx-auto px-4 py-8">
 
             <!-- Content header -->
-            <div class="flex items-center justify-between mb-6">
+            <div class="flex items-center justify-between mb-5">
               @if (selectedUser(); as user) {
-                <h1 class="text-2xl font-bold text-gray-800 m-0">
-                  {{ user.name }}'s Flight Alerts
-                </h1>
+                <h1 class="text-xl font-bold text-gray-800 m-0">{{ user.name }}'s Flight Alerts</h1>
                 <button
                   (click)="openAddSearch()"
                   [disabled]="searches().length >= MAX_SEARCHES"
-                  [title]="searches().length >= MAX_SEARCHES ? 'Limit of ' + MAX_SEARCHES + ' searches reached' : ''"
-                  class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 rounded shadow text-sm
+                  class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-2 rounded shadow text-sm
                          disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
-                  <i class="fas fa-plus mr-1"></i> Add Route
+                  <i class="fas fa-plus mr-1"></i> Add
                 </button>
               } @else {
-                <h1 class="text-2xl font-bold text-gray-500 font-normal m-0">
-                  Select a user to manage their tracked flights
-                </h1>
+                <h1 class="text-xl font-normal text-gray-400 m-0">Select a user above</h1>
               }
             </div>
-
-            <!-- Empty state when no user selected -->
-            @if (!selectedUser()) {
-              <div class="bg-white rounded-lg shadow p-12 text-center text-gray-400">
-                <i class="fas fa-route text-6xl text-blue-200 mb-4"></i>
-                <p class="text-lg font-medium text-gray-500 mb-1">No user selected</p>
-                <p class="text-sm">Add users from the left panel, then track their flights here.</p>
-              </div>
-            }
 
             @if (selectedUser()) {
               <app-search-list
@@ -140,17 +124,96 @@ import { SearchFormDialogComponent } from '../searches/search-form-dialog/search
 
           </div>
 
-          <!-- Footer -->
-          <footer class="px-4 py-4 border-t border-gray-200 bg-white flex items-center justify-between text-xs text-gray-400">
-            <span>© {{ year }} New Leaf Software, LLC</span>
-            <nav class="flex gap-4">
-              <a routerLink="/privacy" class="hover:text-blue-600 hover:underline">Privacy Policy</a>
-              <a routerLink="/terms"   class="hover:text-blue-600 hover:underline">Terms &amp; Conditions</a>
-            </nav>
+          <footer class="px-4 py-4 border-t border-gray-200 bg-white text-center text-xs text-gray-400">
+            © {{ year }} New Leaf Software, LLC &nbsp;·&nbsp;
+            <a routerLink="/privacy" class="hover:underline">Privacy</a>
+            &nbsp;·&nbsp;
+            <a routerLink="/terms" class="hover:underline">Terms</a>
           </footer>
-        </main>
+        </div>
+      }
 
-      </div>
+      <!-- ── DESKTOP layout (pointer: fine — mouse/trackpad) ── -->
+      @if (!isMobile()) {
+        <div class="flex flex-1 overflow-hidden">
+
+          <!-- Sidebar -->
+          <aside class="w-64 bg-white shadow-sm border-r border-gray-200 flex flex-col overflow-y-auto flex-none">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+              <span class="text-xs font-bold text-gray-500 uppercase tracking-widest">Users</span>
+              @if (auth.isAdmin()) {
+                <button (click)="openAddUser()" title="Add user"
+                        class="text-gray-500 hover:text-blue-600 transition-colors p-1">
+                  <i class="fas fa-plus text-sm"></i>
+                </button>
+              }
+            </div>
+            <app-user-list
+              [users]="users()"
+              [selectedUserId]="selectedUserId()"
+              (userSelected)="selectUser($event)"
+              (editUser)="openEditUser($event)"
+              (deleteUser)="handleDeleteUser($event)"
+            />
+          </aside>
+
+          <!-- Main -->
+          <main class="flex-1 overflow-y-auto flex flex-col">
+            <div class="flex-1 max-w-5xl w-full mx-auto px-4 py-8">
+
+              <div class="flex items-center justify-between mb-6">
+                @if (selectedUser(); as user) {
+                  <h1 class="text-2xl font-bold text-gray-800 m-0">
+                    {{ user.name }}'s Flight Alerts
+                  </h1>
+                  <button
+                    (click)="openAddSearch()"
+                    [disabled]="searches().length >= MAX_SEARCHES"
+                    [title]="searches().length >= MAX_SEARCHES ? 'Limit of ' + MAX_SEARCHES + ' searches reached' : ''"
+                    class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 rounded shadow text-sm
+                           disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  >
+                    <i class="fas fa-plus mr-1"></i> Add Route
+                  </button>
+                } @else {
+                  <h1 class="text-2xl font-normal text-gray-400 m-0">
+                    Select a user to manage their tracked flights
+                  </h1>
+                }
+              </div>
+
+              @if (!selectedUser()) {
+                <div class="bg-white rounded-lg shadow p-12 text-center text-gray-400">
+                  <i class="fas fa-route text-6xl text-blue-200 mb-4 block"></i>
+                  <p class="text-lg font-medium text-gray-500 mb-1">No user selected</p>
+                  <p class="text-sm">Add users from the left panel, then track their flights here.</p>
+                </div>
+              }
+
+              @if (selectedUser()) {
+                <app-search-list
+                  [searches]="searches()"
+                  [loading]="loading()"
+                  (runSearch)="handleRunSearch($event)"
+                  (editSearch)="openEditSearch($event)"
+                  (deleteSearch)="handleDeleteSearch($event)"
+                />
+              }
+
+            </div>
+
+            <footer class="px-4 py-4 border-t border-gray-200 bg-white flex items-center justify-between text-xs text-gray-400">
+              <span>© {{ year }} New Leaf Software, LLC</span>
+              <nav class="flex gap-4">
+                <a routerLink="/privacy" class="hover:text-blue-600 hover:underline">Privacy Policy</a>
+                <a routerLink="/terms"   class="hover:text-blue-600 hover:underline">Terms &amp; Conditions</a>
+              </nav>
+            </footer>
+          </main>
+
+        </div>
+      }
+
     </div>
   `,
 })
@@ -159,10 +222,14 @@ export class DashboardComponent implements OnInit {
   private searchSvc = inject(SearchService);
   private snack     = inject(MatSnackBar);
   private dialog    = inject(MatDialog);
+  private bp        = inject(BreakpointObserver);
   readonly auth     = inject(AuthService);
 
   readonly year        = new Date().getFullYear();
   readonly MAX_SEARCHES = MAX_SEARCHES_PER_USER;
+
+  /** True when the device has no fine pointer (touch/mobile). */
+  isMobile = signal(false);
 
   users          = signal<User[]>([]);
   selectedUserId = signal<number | null>(null);
@@ -173,7 +240,13 @@ export class DashboardComponent implements OnInit {
     this.users().find(u => u.id === this.selectedUserId()) ?? null,
   );
 
-  ngOnInit(): void { this.loadUsers(); }
+  ngOnInit(): void {
+    // Detect touch/coarse-pointer devices and react to changes (e.g. screen rotation).
+    this.bp.observe('(pointer: coarse)').subscribe(result => {
+      this.isMobile.set(result.matches);
+    });
+    this.loadUsers();
+  }
 
   // ── Users ──────────────────────────────────────────────────────────────────
 
@@ -183,11 +256,9 @@ export class DashboardComponent implements OnInit {
       next: users => {
         this.users.set(users ?? []);
         if (users?.length && !this.selectedUserId()) {
-          // Default to the currently logged-in user's own dashboard,
-          // not the first user in the list.
           const me = this.auth.currentUser();
-          const ownEntry = me ? users.find(u => u.id === me.id) : null;
-          this.selectUser(ownEntry ? ownEntry.id : users[0].id);
+          const own = me ? users.find(u => u.id === me.id) : null;
+          this.selectUser(own ? own.id : users[0].id);
         }
         this.loading.set(false);
       },
@@ -237,13 +308,23 @@ export class DashboardComponent implements OnInit {
   openAddSearch(): void {
     const userId = this.selectedUserId();
     if (!userId) return;
-    this.dialog.open(SearchFormDialogComponent, { width: '600px', maxHeight: '90vh', data: { userId }, autoFocus: 'dialog' })
-      .afterClosed().subscribe(s => { if (s) { this.loadSearches(userId); this.snack.open('Route added.', undefined, { duration: 3000 }); } });
+    this.dialog.open(SearchFormDialogComponent, {
+      width: '600px', maxHeight: '90vh', data: { userId }, autoFocus: 'dialog',
+    }).afterClosed().subscribe(s => {
+      if (s) { this.loadSearches(userId); this.snack.open('Route added.', undefined, { duration: 3000 }); }
+    });
   }
 
   openEditSearch(search: FlightSearch): void {
-    this.dialog.open(SearchFormDialogComponent, { width: '600px', maxHeight: '90vh', data: { userId: search.userId, search } })
-      .afterClosed().subscribe(s => { if (s) { const uid = this.selectedUserId(); if (uid) this.loadSearches(uid); this.snack.open('Route updated.', undefined, { duration: 3000 }); } });
+    this.dialog.open(SearchFormDialogComponent, {
+      width: '600px', maxHeight: '90vh', data: { userId: search.userId, search },
+    }).afterClosed().subscribe(s => {
+      if (s) {
+        const uid = this.selectedUserId();
+        if (uid) this.loadSearches(uid);
+        this.snack.open('Route updated.', undefined, { duration: 3000 });
+      }
+    });
   }
 
   handleRunSearch(searchId: number): void {

@@ -56,6 +56,7 @@ func Migrate(ctx context.Context, database *sql.DB) error {
 			provider         TEXT NOT NULL,
 			deeplink         TEXT NOT NULL,
 			raw_payload      TEXT NOT NULL,
+			flight_date      TEXT NOT NULL DEFAULT '',
 			FOREIGN KEY(search_id) REFERENCES flight_searches(id)
 		)`,
 		`CREATE TABLE IF NOT EXISTS notifications (
@@ -103,9 +104,10 @@ func Migrate(ctx context.Context, database *sql.DB) error {
 	// ── Additive column migrations (safe on existing databases) ──────────────
 	type colDef struct{ table, column, definition string }
 	addCols := []colDef{
-		{"users", "username",      "TEXT NOT NULL DEFAULT ''"},
-		{"users", "is_admin",      "INTEGER NOT NULL DEFAULT 0"},
-		{"users", "password_hash", "TEXT NOT NULL DEFAULT ''"},
+		{"users",            "username",      "TEXT NOT NULL DEFAULT ''"},
+		{"users",            "is_admin",      "INTEGER NOT NULL DEFAULT 0"},
+		{"users",            "password_hash", "TEXT NOT NULL DEFAULT ''"},
+		{"price_snapshots",  "flight_date",   "TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, c := range addCols {
 		_, err := database.ExecContext(ctx,

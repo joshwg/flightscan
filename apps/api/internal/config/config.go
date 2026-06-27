@@ -13,6 +13,12 @@ type Config struct {
 	EmailFromAddress string
 	ClickSendSender  string
 	AdminPassword    string // Required when no admin user exists in the DB
+
+	// Flight pricing provider
+	FlightProvider      string // "mock" (default) or "amadeus"
+	AmadeusClientID     string
+	AmadeusClientSecret string
+	AmadeusBaseURL      string // defaults to https://test.api.amadeus.com
 }
 
 func Load() (Config, error) {
@@ -31,6 +37,10 @@ func Load() (Config, error) {
 		EmailFromAddress: envOrDefault("EMAIL_FROM_ADDRESS", "alerts@example.com"),
 		ClickSendSender:  envOrDefault("CLICKSEND_SENDER", "FlightScan"),
 		AdminPassword:    os.Getenv("FLIGHTSCAN_ADMIN_PWD"),
+		FlightProvider:      envOrDefault("FLIGHT_PROVIDER", "mock"),
+		AmadeusClientID:     os.Getenv("AMADEUS_CLIENT_ID"),
+		AmadeusClientSecret: os.Getenv("AMADEUS_CLIENT_SECRET"),
+		AmadeusBaseURL:      envOrDefault("AMADEUS_BASE_URL", "https://test.api.amadeus.com"),
 	}, nil
 }
 
