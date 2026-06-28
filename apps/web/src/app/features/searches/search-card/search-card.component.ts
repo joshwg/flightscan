@@ -1,9 +1,10 @@
-import { Component, Input, Output, EventEmitter, OnInit, inject } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnInit, inject, computed } from '@angular/core';
 import { MatMenuModule } from '@angular/material/menu';
 
 import { FlightSearch, PriceStats, DailyPrice } from '../../../core/models/models';
 import { SearchService } from '../../../core/services/search.service';
 import { ReferenceService } from '../../../core/services/reference.service';
+import { AuthService } from '../../../core/services/auth.service';
 import { CABIN_LABELS, CABIN_BADGE_CSS } from '../../../core/constants';
 
 type CabinMeta = { label: string; css: string };
@@ -200,6 +201,35 @@ function buildSparkline(series: DailyPrice[], minP: number, maxP: number): Spark
         </div>
       }
 
+      <!-- ── Price stats or no-data state ── -->
+      @if (statsLoading() && lastRunAt()) {
+        <!-- Scan was just triggered — show a spinner while stats reload -->
+        <div class="border border-blue-100 rounded-lg bg-blue-50 px-3 py-3 mb-3 flex items-center gap-2 text-xs text-blue-600">
+          <span class="w-3.5 h-3.5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin flex-none"></span>
+          Fetching prices…
+        </div>
+      } @else if (stats !== null && !stats.hasData) {
+        <!-- Stats loaded but no prices exist -->
+        <div class="border border-amber-200 rounded-lg bg-amber-50 px-3 py-3 mb-3">
+          <div class="flex items-start gap-2 text-xs text-amber-700">
+            <i class="fas fa-exclamation-triangle text-amber-400 mt-0.5 flex-none"></i>
+            <div>
+              <p class="font-semibold">No prices available</p>
+              @if (lastRunAt()) {
+                <p class="text-amber-600 mt-0.5">
+                  Scanned {{ fmtRelative(lastRunAt()!) }} — no flights matched your filters
+                  (route, airlines, or direct-only).
+                </p>
+              } @else if (isAdmin()) {
+                <p class="text-amber-600 mt-0.5">Click <strong>Run</strong> to fetch prices, or adjust your filters.</p>
+              } @else {
+                <p class="text-amber-600 mt-0.5">Prices will be fetched during the next daily scan.</p>
+              }
+            </div>
+          </div>
+        </div>
+      }
+
       <!-- ── Airline chips ── -->
       @if (include.length > 0 || exclude.length > 0) {
         <div class="flex flex-wrap items-center gap-1.5 mb-3 text-xs">
@@ -223,14 +253,18 @@ function buildSparkline(series: DailyPrice[], minP: number, maxP: number): Spark
       <!-- ── Footer ── -->
       <div class="flex items-center justify-between pt-2.5 border-t border-gray-100">
         <span class="text-sm text-gray-500 italic truncate mr-3">{{ search.title }}</span>
-        <button
-          (click)="onRun()"
-          [disabled]="loading"
-          class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-1 rounded text-sm
-                 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex-none"
-        >
-          <i class="fas fa-search mr-1"></i> Run
-        </button>
+        <!-- Run button is admin-only; normal users get prices through daily sweeps
+             or the auto-run triggered when they create a new search. -->
+        @if (isAdmin()) {
+          <button
+            (click)="onRun()"
+            [disabled]="loading"
+            class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-1 rounded text-sm
+                   disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex-none"
+          >
+            <i class="fas fa-search mr-1"></i> Run
+          </button>
+        }
       </div>
     </div>
   `,
@@ -245,16 +279,27 @@ export class SearchCardComponent implements OnInit {
 
   private ref       = inject(ReferenceService);
   private searchSvc = inject(SearchService);
+  private auth      = inject(AuthService);
+
+  /** Only admins see the Run button; normal users get prices via daily sweeps. */
+  readonly isAdmin = computed(() => this.auth.isAdmin());
 
   stats:         PriceStats | null = null;
   exactSparkline: Sparkline | null = null;
   bestSparkline:  Sparkline | null = null;
 
+  /** Set when admin clicks Run — lets the card show "scanned, no prices" immediately. */
+  lastRunAt = signal<Date | null>(null);
+  /** True between ngOnInit and the first stats response. */
+  statsLoading = signal(true);
+
   ngOnInit(): void { this.loadStats(); }
 
   loadStats(): void {
+    if (!this.search?.id) return; // guard: card may be destroyed when setTimeout fires
     this.searchSvc.getPriceStats(this.search.id).subscribe({
       next: s => {
+        this.statsLoading.set(false);
         this.stats = s;
         if (!s.hasData) return;
 
@@ -274,6 +319,9 @@ export class SearchCardComponent implements OnInit {
   }
 
   onRun(): void {
+    if (!this.search?.id) return;
+    this.lastRunAt.set(new Date());
+    this.statsLoading.set(true);
     this.run.emit(this.search.id);
     setTimeout(() => this.loadStats(), 2500);
   }
@@ -298,6 +346,14 @@ export class SearchCardComponent implements OnInit {
     const d = new Date(iso);
     return isNaN(d.getTime()) ? iso
       : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  fmtRelative(d: Date): string {
+    const sec = Math.round((Date.now() - d.getTime()) / 1000);
+    if (sec < 5)  return 'just now';
+    if (sec < 60) return `${sec}s ago`;
+    if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
+    return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
   }
 
   fmtShortDate(iso: string): string {

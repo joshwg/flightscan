@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"sort"
@@ -156,8 +157,8 @@ func (s *Service) fetchAllDates(ctx context.Context, fs model.FlightSearch) ([]P
 	}
 
 	if len(results) == 0 {
-		return nil, fmt.Errorf("no prices returned for %s→%s",
-			fs.OriginAirport, fs.DestinationAirport)
+		return nil, fmt.Errorf("%w: %s→%s — check airline/direct filters or try different dates",
+			ErrNoOffers, fs.OriginAirport, fs.DestinationAirport)
 	}
 	return results, nil
 }
@@ -178,6 +179,12 @@ func (s *Service) RecordSweep(ctx context.Context, result SweepResult) {
 		log.Printf("RecordSweep: %v", err)
 	}
 }
+
+// ErrNoOffers is returned by fetchAllDates when the provider found no flights
+// for any date in the search window (e.g. the route doesn't exist, all results
+// were filtered out by airline/direct-only constraints, or the dates are too
+// far in the future).  Callers treat this differently from a real provider error.
+var ErrNoOffers = errors.New("no offers found")
 
 // ─── Exact + best helpers ─────────────────────────────────────────────────────
 
@@ -239,6 +246,16 @@ func (s *Service) RunSearch(ctx context.Context, searchID int64) (RunResult, err
 
 	prices, err := s.fetchAllDates(ctx, searchItem)
 	if err != nil {
+		if errors.Is(err, ErrNoOffers) {
+			// No flights found for these parameters — not a server error.
+			// Return a result so the UI shows the reason rather than "500".
+			return RunResult{
+				SearchID:      searchID,
+				PriceImproved: false,
+				Summary: fmt.Sprintf("No flights found for %s→%s on the searched dates/filters",
+					searchItem.OriginAirport, searchItem.DestinationAirport),
+			}, nil
+		}
 		return RunResult{}, fmt.Errorf("fetch price: %w", err)
 	}
 
@@ -296,9 +313,14 @@ func (s *Service) RunDailySweep(ctx context.Context) (SweepResult, error) {
 	for key, group := range groups {
 		prices, err := s.fetchAllDates(ctx, group[0])
 		if err != nil {
-			log.Printf("daily sweep: fetch failed %s→%s (%s): %v",
-				key.Origin, key.Destination, key.CabinClass, err)
-			result.Errors++
+			if errors.Is(err, ErrNoOffers) {
+				log.Printf("daily sweep: no offers %s→%s (%s) — skipping",
+					key.Origin, key.Destination, key.CabinClass)
+			} else {
+				log.Printf("daily sweep: fetch failed %s→%s (%s): %v",
+					key.Origin, key.Destination, key.CabinClass, err)
+				result.Errors++
+			}
 			continue
 		}
 

@@ -10,6 +10,7 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 
 import { UserService } from '../../core/services/user.service';
 import { SearchService } from '../../core/services/search.service';
+import { ErrorLogService } from '../../core/services/error-log.service';
 import { MAX_SEARCHES_PER_USER } from '../../core/constants';
 import { AdminStatus, User, FlightSearch } from '../../core/models/models';
 import { UserListComponent } from '../users/user-list/user-list.component';
@@ -277,6 +278,7 @@ export class DashboardComponent implements OnInit {
   private snack     = inject(MatSnackBar);
   private dialog    = inject(MatDialog);
   private bp        = inject(BreakpointObserver);
+  private actLog    = inject(ErrorLogService);
   readonly auth     = inject(AuthService);
 
   readonly year        = new Date().getFullYear();
@@ -325,12 +327,13 @@ export class DashboardComponent implements OnInit {
     this.scanning.set(true);
     this.searchSvc.triggerScan().subscribe({
       next: () => {
+        this.actLog.addScan('Batch sweep started — checking all active routes');
         this.snack.open('Scan started — results will appear shortly.', undefined, { duration: 4000 });
-        // Refresh status after a short delay to pick up the new sweep record.
         setTimeout(() => { this.loadAdminStatus(); this.scanning.set(false); }, 3000);
       },
       error: (err) => {
         const msg = err?.error?.error ?? 'Failed to start scan.';
+        this.actLog.addAppError('BatchScan', msg);
         this.snack.open(msg, 'Dismiss', { duration: 6000 });
         this.scanning.set(false);
       },
@@ -438,9 +441,11 @@ export class DashboardComponent implements OnInit {
     }).afterClosed().subscribe(result => {
       if (result && result.id) {
         this.loadSearches(userId);
-        this.snack.open('Route added.', undefined, { duration: 3000 });
+        this.snack.open('Route added — fetching initial price…', undefined, { duration: 4000 });
+        // Auto-run to get the first price immediately, regardless of admin status.
+        // For normal users this is the only way to trigger a run.
+        this.handleRunSearch(result.id);
       } else if (result && result.error) {
-        // Dialog closed due to a server error — show it.
         this.snack.open(result.error, 'Dismiss', { duration: 6000 });
       }
     });
@@ -459,13 +464,21 @@ export class DashboardComponent implements OnInit {
     this.searchSvc.runSearch(searchId).subscribe({
       next: r => {
         this.loading.set(false);
-        this.snack.open(r.summary, 'Dismiss', { duration: 7000 });
+        const noOffers = !r.currentSnapshot?.provider; // zero-value snapshot → no offers
+        const search = this.searches().find(s => s.id === searchId);
+        const route = search
+          ? `${search.originAirport}→${search.destinationAirport}`
+          : `search ${searchId}`;
+        this.actLog.addRun(route, r.summary, noOffers);
+        const msg = noOffers ? `⚠️ ${r.summary}` : r.summary;
+        this.snack.open(msg, 'Dismiss', { duration: noOffers ? 10000 : 7000 });
         const uid = this.selectedUserId();
         if (uid) this.loadSearches(uid);
       },
       error: (err) => {
         this.loading.set(false);
         const msg = err?.error?.error ?? err?.message ?? 'Search run failed — check the API is reachable.';
+        this.actLog.addAppError('RunSearch', msg);
         this.snack.open(msg, 'Dismiss', { duration: 6000 });
       },
     });

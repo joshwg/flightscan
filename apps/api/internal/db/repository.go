@@ -591,6 +591,8 @@ func (r *Repository) GetPriceStats(ctx context.Context, searchID int64) (model.P
 		searchID).Scan(&stats.LowestPriceCents, &stats.HighestPriceCents) //nolint:errcheck
 
 	// ── Helper: last snapshot per UTC day for a given snapshot_type ─────────
+	// Legacy snapshots are backfilled to 'exact' by the migration, so a clean
+	// = ? filter is sufficient here.
 	loadSeries := func(snapType string) ([]model.DailyPrice, error) {
 		rows, err := r.db.QueryContext(ctx, `
 			SELECT day, total_price_cents, currency
@@ -631,26 +633,12 @@ func (r *Repository) GetPriceStats(ctx context.Context, searchID int64) (model.P
 		return model.PriceStats{}, fmt.Errorf("best series: %w", err)
 	}
 
-	// For legacy snapshots without a type, fall back to a single combined series.
-	if len(exactSeries) == 0 && len(bestSeries) == 0 {
-		legacy, err := loadSeries("") // snapshot_type = '' (legacy)
-		if err != nil {
-			return model.PriceStats{}, fmt.Errorf("legacy series: %w", err)
-		}
-		exactSeries = legacy
-		bestSeries = legacy
-	} else if len(exactSeries) == 0 {
-		exactSeries = bestSeries
-	} else if len(bestSeries) == 0 {
-		bestSeries = exactSeries
+	if len(bestSeries) == 0 {
+		bestSeries = exactSeries // no 'best' typed data → exact and best are the same
 	}
+	if exactSeries == nil { exactSeries = []model.DailyPrice{} }
+	if bestSeries == nil  { bestSeries  = []model.DailyPrice{} }
 
-	if exactSeries == nil {
-		exactSeries = []model.DailyPrice{}
-	}
-	if bestSeries == nil {
-		bestSeries = []model.DailyPrice{}
-	}
 	stats.ExactSeries = exactSeries
 	stats.BestSeries  = bestSeries
 
@@ -676,7 +664,7 @@ func (r *Repository) RecordSnapshot(ctx context.Context, snapshot model.PriceSna
 
 func (r *Repository) BestSnapshot(ctx context.Context, searchID int64) (*model.PriceSnapshot, error) {
 	row := r.db.QueryRowContext(ctx,
-		`SELECT id, search_id, currency, total_price_cents, observed_at, provider, deeplink, raw_payload, flight_date, return_date
+		`SELECT id, search_id, currency, total_price_cents, observed_at, provider, deeplink, raw_payload, flight_date, return_date, snapshot_type
 		 FROM price_snapshots WHERE search_id = ? ORDER BY total_price_cents ASC, observed_at DESC LIMIT 1`,
 		searchID)
 	s, err := scanSnapshot(row)
@@ -691,7 +679,7 @@ func (r *Repository) BestSnapshot(ctx context.Context, searchID int64) (*model.P
 
 func (r *Repository) ListSnapshots(ctx context.Context, searchID int64) ([]model.PriceSnapshot, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT id, search_id, currency, total_price_cents, observed_at, provider, deeplink, raw_payload, flight_date, return_date
+		`SELECT id, search_id, currency, total_price_cents, observed_at, provider, deeplink, raw_payload, flight_date, return_date, snapshot_type
 		 FROM price_snapshots WHERE search_id = ? ORDER BY observed_at DESC`,
 		searchID)
 	if err != nil {

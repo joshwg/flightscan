@@ -5,6 +5,7 @@ import { provideAnimationsAsync } from '@angular/platform-browser/animations/asy
 
 import { routes } from './app.routes';
 import { credentialsInterceptor } from './core/interceptors/credentials.interceptor';
+import { errorLogInterceptor } from './core/interceptors/error-log.interceptor';
 import { AuthService } from './core/services/auth.service';
 
 /** Restore the session from the HttpOnly cookie before the router renders anything. */
@@ -17,7 +18,7 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideZoneChangeDetection({ eventCoalescing: true }),
     provideRouter(routes),
-    provideHttpClient(withInterceptors([credentialsInterceptor])),
+    provideHttpClient(withInterceptors([credentialsInterceptor, errorLogInterceptor])),
     provideAnimationsAsync(),
     {
       provide: APP_INITIALIZER,

@@ -60,7 +60,7 @@ func Migrate(ctx context.Context, database *sql.DB) error {
 			deeplink          TEXT NOT NULL,
 			raw_payload       TEXT NOT NULL,
 			flight_date       TEXT NOT NULL DEFAULT '',
-			return_date       TEXT NOT NULL DEFAULT '',
+			return_date       TEXT,                    -- nullable: NULL for one-way searches
 			snapshot_type     TEXT NOT NULL DEFAULT '',
 			FOREIGN KEY(search_id) REFERENCES flight_searches(id)
 		)`,
@@ -134,6 +134,15 @@ func Migrate(ctx context.Context, database *sql.DB) error {
 		if err != nil && !strings.Contains(err.Error(), "duplicate column name") {
 			return fmt.Errorf("add column %s.%s: %w", c.table, c.column, err)
 		}
+	}
+
+	// ── One-time data backfills ───────────────────────────────────────────────
+	// Snapshots created before snapshot_type was introduced have snapshot_type=''.
+	// Treat them as 'exact' (they were single-date runs, so exact = best).
+	// This is idempotent — future runs find zero rows to update.
+	if _, err := database.ExecContext(ctx,
+		`UPDATE price_snapshots SET snapshot_type = 'exact' WHERE snapshot_type = ''`); err != nil {
+		return fmt.Errorf("backfill snapshot_type: %w", err)
 	}
 
 	// ── Indexes ───────────────────────────────────────────────────────────────

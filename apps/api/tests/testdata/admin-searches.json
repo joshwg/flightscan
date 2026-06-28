@@ -1,0 +1,58 @@
+[
+  {
+    "title": "DEN to ORD Round Trip",
+    "cabin_class": "economy",
+    "origin_airport": "DEN",
+    "destination_airport": "ORD",
+    "trip_type": "round_trip",
+    "direct_only": 0,
+    "days_ahead": 90,
+    "stay_days": 7,
+    "departure_flex_days": 1,
+    "return_flex_days": 1,
+    "include_airlines": [],
+    "exclude_airlines": []
+  },
+  {
+    "title": "ORD to LAX Round Trip",
+    "cabin_class": "economy",
+    "origin_airport": "ORD",
+    "destination_airport": "LAX",
+    "trip_type": "round_trip",
+    "direct_only": 0,
+    "days_ahead": 100,
+    "stay_days": 7,
+    "departure_flex_days": 1,
+    "return_flex_days": 1,
+    "include_airlines": [],
+    "exclude_airlines": []
+  },
+  {
+    "title": "DEN to LAX Round Trip Flex",
+    "cabin_class": "economy",
+    "origin_airport": "DEN",
+    "destination_airport": "LAX",
+    "trip_type": "round_trip",
+    "direct_only": 0,
+    "days_ahead": 120,
+    "stay_days": 7,
+    "departure_flex_days": 2,
+    "return_flex_days": 1,
+    "include_airlines": [],
+    "exclude_airlines": []
+  },
+  {
+    "title": "ATL to IAH First Class UA",
+    "cabin_class": "first",
+    "origin_airport": "ATL",
+    "destination_airport": "IAH",
+    "trip_type": "one_way",
+    "direct_only": 0,
+    "days_ahead": 60,
+    "stay_days": 0,
+    "departure_flex_days": 3,
+    "return_flex_days": 0,
+    "include_airlines": ["UA"],
+    "exclude_airlines": []
+  }
+]

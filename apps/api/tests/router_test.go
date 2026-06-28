@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"flightscan/apps/api/internal/auth"
+	"flightscan/apps/api/internal/config"
 	"flightscan/apps/api/internal/db"
 	"flightscan/apps/api/internal/httpapi"
 	"flightscan/apps/api/internal/model"
@@ -47,7 +48,7 @@ func newHarness(t *testing.T) *harness {
 	repo := db.NewRepository(database)
 	notifier := notify.NewMultiplexer()
 	svc := search.NewService(repo, notifier, search.NewMockProvider())
-	handler := httpapi.NewRouter(repo, svc)
+	handler := httpapi.NewRouter(repo, svc, config.Config{DailySearchHour: 8})
 
 	// Seed one admin user so we can test authenticated routes.
 	hash, err := auth.HashPassword("adminpass")

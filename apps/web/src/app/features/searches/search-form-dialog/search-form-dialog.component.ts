@@ -257,7 +257,7 @@ const ERROR_MSG   = 'text-red-600 text-xs mt-1';
                 </mat-chip-row>
               }
               <input #excludeInput
-                     placeholder="NK, Frontier…"
+                     placeholder="UA, Frontier…"
                      [matChipInputFor]="excludeGrid"
                      [matChipInputSeparatorKeyCodes]="separatorKeys"
                      (matChipInputTokenEnd)="addAirlineByCode('exclude', $event)"
@@ -482,9 +482,10 @@ export class SearchFormDialogComponent implements OnInit {
       directOnly:          !!v.directOnly,
       tripType:            v.tripType as FlightSearch['tripType'],
       departureDate:       v.departureDate! + 'T00:00:00Z',
-      departureFlexDays:   (v.departureFlexDays ?? 0) as FlightSearch['departureFlexDays'],
+      // Native <select> returns strings; coerce to integer so Go's JSON decoder accepts them.
+      departureFlexDays:   Number(v.departureFlexDays ?? 0) as FlightSearch['departureFlexDays'],
       returnDate:          v.tripType === 'round_trip' && v.returnDate ? v.returnDate + 'T00:00:00Z' : undefined,
-      returnFlexDays:      (v.returnFlexDays ?? 0) as FlightSearch['returnFlexDays'],
+      returnFlexDays:      Number(v.returnFlexDays ?? 0) as FlightSearch['returnFlexDays'],
       includeAirlines:     [...this.includeAirlines()],
       excludeAirlines:     [...this.excludeAirlines()],
       active:              true,
