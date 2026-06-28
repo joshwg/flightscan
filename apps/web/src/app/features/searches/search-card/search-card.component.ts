@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, OnInit, inject, computed } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnInit, inject, computed, signal } from '@angular/core';
 import { MatMenuModule } from '@angular/material/menu';
 
 import { FlightSearch, PriceStats, DailyPrice } from '../../../core/models/models';
@@ -191,7 +191,7 @@ function buildSparkline(series: DailyPrice[], minP: number, maxP: number): Spark
                 </span>
               </div>
             }
-          } @else if ((stats!.exactSeries?.length ?? 0) >= 1) {
+          } @else if (stats!.exactSeries.length > 0) {
             <div class="flex items-center gap-2 h-11 text-xs text-gray-400">
               <span class="w-2 h-2 rounded-full bg-blue-600 inline-block"></span>
               1 data point so far
@@ -309,9 +309,9 @@ export class SearchCardComponent implements OnInit {
         const minP = allPrices.length ? Math.min(...allPrices) : 0;
         const maxP = allPrices.length ? Math.max(...allPrices) : 1;
 
-        this.exactSparkline = s.exactSeries?.length >= 2
+        this.exactSparkline = s.exactSeries.length >= 2
           ? buildSparkline(s.exactSeries, minP, maxP) : null;
-        this.bestSparkline = (!s.bestIsSameAsExact && s.bestSeries?.length >= 2)
+        this.bestSparkline = (!s.bestIsSameAsExact && s.bestSeries.length >= 2)
           ? buildSparkline(s.bestSeries, minP, maxP) : null;
       },
       error: () => {},

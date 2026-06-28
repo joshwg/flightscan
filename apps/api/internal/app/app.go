@@ -52,10 +52,16 @@ func New(cfg config.Config) (*App, error) {
 	}
 	log.Printf("flight provider: %s", provider.Name())
 
-	notifier := notify.NewMultiplexer(
-		notify.NewEmailSender(cfg.EmailFromAddress),
-		notify.NewSMSSender(cfg.ClickSendSender),
-	)
+	var senders []notify.Sender
+	if cfg.ResendAPIKey != "" {
+		senders = append(senders, notify.NewResendSender(cfg.ResendAPIKey, cfg.ResendFromAddress))
+		log.Printf("email: Resend active (from=%s)", cfg.ResendFromAddress)
+	} else {
+		senders = append(senders, notify.NewNoOpEmailSender())
+		log.Printf("email: RESEND_API_KEY not set — email notifications disabled")
+	}
+	senders = append(senders, notify.NewSMSSender(cfg.ClickSendSender))
+	notifier := notify.NewMultiplexer(senders...)
 	service := search.NewService(repository, notifier, provider)
 	router := httpapi.NewRouter(repository, service, cfg)
 

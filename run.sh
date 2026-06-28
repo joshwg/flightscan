@@ -72,6 +72,12 @@ API_ENV="DATABASE_PATH='$DB_PATH'"
 API_ENV="$API_ENV FLIGHTSCAN_ADMIN_PWD='$FLIGHTSCAN_ADMIN_PWD'"
 API_ENV="$API_ENV FLIGHT_PROVIDER='$PROVIDER'"
 
+# Email via Resend (optional — omitted when key is not set)
+if [ -n "${RESEND_API_KEY:-}" ]; then
+  API_ENV="$API_ENV RESEND_API_KEY='${RESEND_API_KEY}'"
+  API_ENV="$API_ENV RESEND_FROM_ADDRESS='${RESEND_FROM_ADDRESS:-onboarding@resend.dev}'"
+fi
+
 case "$PROVIDER" in
   duffel)
     API_ENV="$API_ENV DUFFEL_API_KEY='${DUFFEL_API_KEY}'"

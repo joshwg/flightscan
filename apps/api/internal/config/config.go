@@ -14,6 +14,10 @@ type Config struct {
 	ClickSendSender  string
 	AdminPassword    string // Required when no admin user exists in the DB
 
+	// Email notifications via Resend (https://resend.com)
+	ResendAPIKey      string
+	ResendFromAddress string // e.g. "FlightScan <alerts@yourdomain.com>" or "onboarding@resend.dev"
+
 	// Flight pricing provider — "mock" (default), "duffel", or "rapidapi"
 	FlightProvider string
 
@@ -42,7 +46,9 @@ func Load() (Config, error) {
 		DailySearchHour:  hour,
 		EmailFromAddress: envOrDefault("EMAIL_FROM_ADDRESS", "alerts@example.com"),
 		ClickSendSender:  envOrDefault("CLICKSEND_SENDER", "FlightScan"),
-		AdminPassword:    os.Getenv("FLIGHTSCAN_ADMIN_PWD"),
+		AdminPassword:     os.Getenv("FLIGHTSCAN_ADMIN_PWD"),
+		ResendAPIKey:      os.Getenv("RESEND_API_KEY"),
+		ResendFromAddress: envOrDefault("RESEND_FROM_ADDRESS", "FlightScan <no-reply@flightscan.new-leaf.com>"),
 		FlightProvider:   envOrDefault("FLIGHT_PROVIDER", "mock"),
 		DuffelAPIKey:     os.Getenv("DUFFEL_API_KEY"),
 		DuffelBaseURL:    envOrDefault("DUFFEL_BASE_URL", "https://api.duffel.com"),
