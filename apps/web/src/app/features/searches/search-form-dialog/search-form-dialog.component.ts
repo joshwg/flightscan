@@ -350,21 +350,41 @@ export class SearchFormDialogComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.form.get('tripType')!.valueChanges.subscribe(type => {
+    // Apply return-date required validator based on the trip type.
+    // valueChanges only fires on future changes, so we also apply it immediately
+    // for the initial value — otherwise the form defaults to round_trip with no
+    // returnDate validator, silently producing a 400 from Go's server-side check.
+    const syncReturnValidator = (type: string | null) => {
       const ctrl = this.form.get('returnDate')!;
-      if (type === 'round_trip') { ctrl.setValidators(Validators.required); }
-      else { ctrl.clearValidators(); ctrl.setValue(''); }
+      if (type === 'round_trip') {
+        ctrl.setValidators(Validators.required);
+      } else {
+        ctrl.clearValidators();
+        ctrl.setValue('');
+      }
       ctrl.updateValueAndValidity();
-    });
+    };
 
-    // Auto-default return date to departure + 1 day for round trips.
+    // Apply now for the current default value.
+    syncReturnValidator(this.form.get('tripType')!.value);
+
+    // Re-apply whenever the user changes the trip type.
+    this.form.get('tripType')!.valueChanges.subscribe(syncReturnValidator);
+
+    // Keep return date valid relative to departure date.
     this.form.get('departureDate')!.valueChanges.subscribe(depDate => {
       const retCtrl  = this.form.get('returnDate')!;
       const tripType = this.form.get('tripType')?.value;
-      if (depDate && !retCtrl.value && tripType === 'round_trip') {
-        const dep = new Date(depDate + 'T00:00:00');
-        dep.setDate(dep.getDate() + 1);
-        retCtrl.setValue(dep.toISOString().substring(0, 10));
+      if (!depDate || tripType !== 'round_trip') return;
+
+      const dep = new Date(depDate + 'T00:00:00');
+      const ret = retCtrl.value ? new Date(retCtrl.value + 'T00:00:00') : null;
+
+      if (!ret || ret <= dep) {
+        // Return is missing or no longer after departure — push it to dep + 1 day.
+        const next = new Date(dep);
+        next.setDate(next.getDate() + 1);
+        retCtrl.setValue(next.toISOString().substring(0, 10));
       }
     });
 

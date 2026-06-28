@@ -40,6 +40,13 @@ export class AuthService {
       );
   }
 
+  /** Records the user's acceptance of the Terms & Conditions. */
+  agreeTerms(): Observable<User> {
+    return this.http.post<User>('/api/auth/agree-terms', {}).pipe(
+      tap(user => this.currentUser.set(user)),
+    );
+  }
+
   logout(): void {
     // Clear local state and redirect immediately — don't wait for the server.
     this.currentUser.set(null);

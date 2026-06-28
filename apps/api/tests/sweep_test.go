@@ -75,7 +75,7 @@ func newSearch(t *testing.T, repo *db.Repository, userID int64, title, origin, d
 // fetch, producing the same price in both snapshots.
 func TestSweepDeduplication(t *testing.T) {
 	repo := newSweepDB(t)
-	svc := search.NewService(repo, notify.NewMultiplexer())
+	svc := search.NewService(repo, notify.NewMultiplexer(), search.NewMockProvider())
 	user := newSweepUser(t, repo, "alice")
 
 	// Identical route — different titles (title is not part of SearchKey).
@@ -121,7 +121,7 @@ func TestSweepDeduplication(t *testing.T) {
 // TestSweepNoDedupDifferentCabin: same route but different cabin → two fetches.
 func TestSweepNoDedupDifferentCabin(t *testing.T) {
 	repo := newSweepDB(t)
-	svc := search.NewService(repo, notify.NewMultiplexer())
+	svc := search.NewService(repo, notify.NewMultiplexer(), search.NewMockProvider())
 	user := newSweepUser(t, repo, "bob")
 
 	newSearch(t, repo, user.ID, "Economy", "ORD", "LAX", "economy")
@@ -144,7 +144,7 @@ func TestSweepNoDedupDifferentCabin(t *testing.T) {
 // TestSweepEmpty: no active searches → clean no-op.
 func TestSweepEmpty(t *testing.T) {
 	repo := newSweepDB(t)
-	svc := search.NewService(repo, notify.NewMultiplexer())
+	svc := search.NewService(repo, notify.NewMultiplexer(), search.NewMockProvider())
 
 	result, err := svc.RunDailySweep(context.Background())
 	if err != nil {
@@ -159,7 +159,7 @@ func TestSweepEmpty(t *testing.T) {
 // are still deduplicated — the provider is not called per-user.
 func TestSweepMultipleUsers(t *testing.T) {
 	repo := newSweepDB(t)
-	svc := search.NewService(repo, notify.NewMultiplexer())
+	svc := search.NewService(repo, notify.NewMultiplexer(), search.NewMockProvider())
 
 	u1 := newSweepUser(t, repo, "user1")
 	u2 := newSweepUser(t, repo, "user2")

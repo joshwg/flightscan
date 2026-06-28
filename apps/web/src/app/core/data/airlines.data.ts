@@ -68,4 +68,5 @@ export const AIRLINES: Airline[] = [
   { iata: "AD", name: "Azul Brazilian Airlines", country: "BR" },
   { iata: "AV", name: "Avianca", country: "CO" },
   { iata: "CM", name: "Copa Airlines", country: "PA" },
+  { iata: "WN", name: "Southwest Airlines", country: "US" },
 ];

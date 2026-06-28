@@ -14,11 +14,17 @@ type Config struct {
 	ClickSendSender  string
 	AdminPassword    string // Required when no admin user exists in the DB
 
-	// Flight pricing provider
-	FlightProvider      string // "mock" (default) or "amadeus"
-	AmadeusClientID     string
-	AmadeusClientSecret string
-	AmadeusBaseURL      string // defaults to https://test.api.amadeus.com
+	// Flight pricing provider — "mock" (default), "duffel", or "rapidapi"
+	FlightProvider string
+
+	// Duffel — https://duffel.com/docs/api
+	DuffelAPIKey string
+	DuffelBaseURL string // defaults to https://api.duffel.com
+
+	// RapidAPI — https://rapidapi.com (any flight search API)
+	RapidAPIKey      string
+	RapidAPIHost     string // e.g. "sky-scrapper.p.rapidapi.com"
+	RapidAPIBaseURL  string // full base URL e.g. "https://sky-scrapper.p.rapidapi.com"
 }
 
 func Load() (Config, error) {
@@ -37,10 +43,12 @@ func Load() (Config, error) {
 		EmailFromAddress: envOrDefault("EMAIL_FROM_ADDRESS", "alerts@example.com"),
 		ClickSendSender:  envOrDefault("CLICKSEND_SENDER", "FlightScan"),
 		AdminPassword:    os.Getenv("FLIGHTSCAN_ADMIN_PWD"),
-		FlightProvider:      envOrDefault("FLIGHT_PROVIDER", "mock"),
-		AmadeusClientID:     os.Getenv("AMADEUS_CLIENT_ID"),
-		AmadeusClientSecret: os.Getenv("AMADEUS_CLIENT_SECRET"),
-		AmadeusBaseURL:      envOrDefault("AMADEUS_BASE_URL", "https://test.api.amadeus.com"),
+		FlightProvider:   envOrDefault("FLIGHT_PROVIDER", "mock"),
+		DuffelAPIKey:     os.Getenv("DUFFEL_API_KEY"),
+		DuffelBaseURL:    envOrDefault("DUFFEL_BASE_URL", "https://api.duffel.com"),
+		RapidAPIKey:      os.Getenv("RAPIDAPI_KEY"),
+		RapidAPIHost:     os.Getenv("RAPIDAPI_HOST"),
+		RapidAPIBaseURL:  os.Getenv("RAPIDAPI_BASE_URL"),
 	}, nil
 }
 

@@ -46,7 +46,7 @@ func newHarness(t *testing.T) *harness {
 
 	repo := db.NewRepository(database)
 	notifier := notify.NewMultiplexer()
-	svc := search.NewService(repo, notifier)
+	svc := search.NewService(repo, notifier, search.NewMockProvider())
 	handler := httpapi.NewRouter(repo, svc)
 
 	// Seed one admin user so we can test authenticated routes.
@@ -577,6 +577,40 @@ func TestSetPasswordRequiresAdmin(t *testing.T) {
 		fmt.Sprintf("/api/users/%d/password", u.ID),
 		`{"password":"newpassword123"}`)
 	assertStatus(t, w, http.StatusForbidden)
+}
+
+// ── Username case-insensitivity ───────────────────────────────────────────────
+
+// TestLoginCaseInsensitive: logging in with a different casing of the username
+// must succeed and return the original (case-preserved) username.
+func TestLoginCaseInsensitive(t *testing.T) {
+	h := newHarness(t)
+	// admin was created with username "admin" (all lowercase in newHarness)
+	for _, attempt := range []string{"ADMIN", "Admin", "aDmIn"} {
+		w := h.do(t, http.MethodPost, "/api/auth/login", nil,
+			fmt.Sprintf(`{"username":%q,"password":"adminpass"}`, attempt))
+		assertStatus(t, w, http.StatusOK)
+		var user map[string]any
+		bodyJSON(t, w, &user)
+		// Stored value must be preserved ("admin"), not the login-attempt casing.
+		if user["username"] != "admin" {
+			t.Errorf("login as %q: username in response = %v, want admin", attempt, user["username"])
+		}
+	}
+}
+
+// TestDuplicateUsernameIsCaseInsensitive: creating a user whose username
+// differs only in case from an existing one must be rejected.
+func TestDuplicateUsernameIsCaseInsensitive(t *testing.T) {
+	h := newHarness(t)
+	// "admin" already exists — try to create "ADMIN", "Admin", etc.
+	for _, dup := range []string{"ADMIN", "Admin", "aDmIn"} {
+		w := h.as(t, h.adminCookie, http.MethodPost, "/api/users",
+			fmt.Sprintf(`{"username":%q,"name":"Dup","timezone":"UTC","password":"password123"}`, dup))
+		if w.Code == http.StatusCreated {
+			t.Errorf("username %q should be rejected as duplicate of 'admin', got 201", dup)
+		}
+	}
 }
 
 // ── Searches — helpers ────────────────────────────────────────────────────────

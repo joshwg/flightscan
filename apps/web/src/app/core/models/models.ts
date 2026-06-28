@@ -13,6 +13,8 @@ export interface User {
   emailEnabled: boolean;
   isAdmin: boolean;
   createdAt?: string;
+  /** ISO timestamp of when the user agreed to T&C; absent/null means not yet agreed. */
+  termsAgreedAt?: string;
 }
 
 export interface FlightSearch {
@@ -45,29 +47,50 @@ export interface PriceSnapshot {
 }
 
 export interface DailyPrice {
-  date: string;        // "2026-06-01"
+  date: string;       // "2026-06-01"
   priceCents: number;
   currency: string;
-}
-
-export interface WindowPrice {
-  flightDate: string;        // "2026-10-13"
-  priceCents: number;
-  currency: string;
-  isExactDate: boolean;      // true = the originally requested departure date
-  isLowestInWindow: boolean; // true = cheapest date in the flex window
 }
 
 export interface PriceStats {
   hasData: boolean;
-  currentPriceCents: number;
-  lowestPriceCents: number;
-  highestPriceCents: number;
   currency: string;
   lastUpdated: string;
-  dailySeries: DailyPrice[];
-  /** Populated for flex-date searches: per-date prices from the last sweep. */
-  windowPrices: WindowPrice[];
+  lowestPriceCents: number;
+  highestPriceCents: number;
+
+  /** Price for the originally requested departure/return dates. */
+  exactPriceCents: number;
+  exactDepartDate: string;   // yyyy-MM-dd
+  exactReturnDate: string;   // yyyy-MM-dd or '' for one-way
+
+  /** Cheapest (departure, return) combination found in the flex window. */
+  bestPriceCents: number;
+  bestDepartDate: string;
+  bestReturnDate: string;
+  /** True when the cheapest combo is the exact requested dates. */
+  bestIsSameAsExact: boolean;
+
+  /** 30-day daily price for the exact requested dates (blue solid line). */
+  exactSeries: DailyPrice[];
+  /** 30-day daily cheapest combination (amber dashed line). */
+  bestSeries: DailyPrice[];
+}
+
+export interface SweepRecord {
+  id: number;
+  ranAt: string;
+  totalSearches: number;
+  uniqueRoutes: number;
+  improved: number;
+  errors: number;
+}
+
+export interface AdminStatus {
+  provider: string;
+  dailyScanHour: number;   // UTC hour (0-23)
+  nextSweepAt: string;     // ISO timestamp
+  lastSweep: SweepRecord | null;
 }
 
 export interface RunResult {

@@ -1,13 +1,16 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import {
   ReactiveFormsModule,
   FormBuilder,
   Validators,
   AbstractControl,
   ValidationErrors,
+  AsyncValidatorFn,
 } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { HttpClient } from '@angular/common/http';
+import { debounceTime, distinctUntilChanged, first, map, switchMap } from 'rxjs/operators';
+import { of, timer } from 'rxjs';
 
 import { AuthService } from '../../../core/services/auth.service';
 import { UserService } from '../../../core/services/user.service';
@@ -52,10 +55,17 @@ const SECTION = 'space-y-4';
                  autocomplete="off" placeholder="jsmith"
                  class="${INPUT}"
                  [class.border-red-400]="invalid('username')">
-          @if (err('username', 'required')) {
+          @if (form.get('username')?.status === 'PENDING') {
+            <p class="text-xs text-gray-400 mt-1 flex items-center gap-1">
+              <span class="w-3 h-3 border-2 border-blue-400 border-t-transparent rounded-full animate-spin inline-block"></span>
+              Checking availability…
+            </p>
+          } @else if (err('username', 'required')) {
             <p class="${ERROR_MSG}">Username is required</p>
           } @else if (err('username', 'pattern')) {
             <p class="${ERROR_MSG}">3–30 characters: letters, digits, _ . -</p>
+          } @else if (form.get('username')?.hasError('usernameTaken') && form.get('username')?.dirty) {
+            <p class="${ERROR_MSG}">Username is already taken</p>
           }
         </div>
 
@@ -78,8 +88,15 @@ const SECTION = 'space-y-4';
                  placeholder="jane@example.com"
                  class="${INPUT}">
           <p class="text-xs text-gray-400 mt-1">Required for email alerts</p>
-          @if (err('email', 'email')) {
+          @if (form.get('email')?.status === 'PENDING') {
+            <p class="text-xs text-gray-400 mt-1 flex items-center gap-1">
+              <span class="w-3 h-3 border-2 border-blue-400 border-t-transparent rounded-full animate-spin inline-block"></span>
+              Checking…
+            </p>
+          } @else if (err('email', 'email')) {
             <p class="${ERROR_MSG}">Enter a valid email address</p>
+          } @else if (form.get('email')?.hasError('emailTaken') && form.get('email')?.dirty) {
+            <p class="${ERROR_MSG}">Email address is already in use</p>
           }
         </div>
 
@@ -137,13 +154,20 @@ const SECTION = 'space-y-4';
 
         <div>
           <label class="${LABEL}" for="dlg-pw">
-            {{ isEdit ? 'New password' : 'Password' }}
-            {{ isEdit ? '' : '*' }}
+            {{ isEdit ? 'New password' : 'Password' }}{{ isEdit ? '' : ' *' }}
           </label>
-          <input id="dlg-pw" type="password" formControlName="password"
-                 autocomplete="new-password"
-                 class="${INPUT}"
-                 [class.border-red-400]="invalid('password')">
+          <div class="relative">
+            <input id="dlg-pw"
+                   [type]="showPw() ? 'text' : 'password'"
+                   formControlName="password"
+                   autocomplete="new-password"
+                   class="${INPUT} pr-10"
+                   [class.border-red-400]="invalid('password')">
+            <span class="absolute right-3 top-2.5 cursor-pointer text-gray-400 hover:text-gray-600"
+                  (click)="showPw.set(!showPw())">
+              <i [class]="showPw() ? 'fas fa-eye-slash' : 'fas fa-eye'"></i>
+            </span>
+          </div>
           <p class="text-xs text-gray-400 mt-1">Minimum {{ minPasswordLength }} characters</p>
           @if (err('password', 'minlength')) {
             <p class="${ERROR_MSG}">At least {{ minPasswordLength }} characters required</p>
@@ -153,18 +177,38 @@ const SECTION = 'space-y-4';
           }
         </div>
 
+        <!-- Confirm password — required for new users; disabled until password has a value -->
         <div>
-          <label class="${LABEL}" for="dlg-cpw">Confirm password</label>
-          <input id="dlg-cpw" type="password" formControlName="confirmPassword"
-                 autocomplete="new-password"
-                 class="${INPUT}"
-                 [class.border-red-400]="form.hasError('passwordMismatch') && form.get('confirmPassword')?.dirty">
+          <label class="${LABEL}" for="dlg-cpw">Confirm password{{ !isEdit ? ' *' : '' }}</label>
+          <div class="relative">
+            <input id="dlg-cpw"
+                   [type]="showCpw() ? 'text' : 'password'"
+                   formControlName="confirmPassword"
+                   autocomplete="new-password"
+                   class="${INPUT} pr-10"
+                   [class.border-red-400]="form.hasError('passwordMismatch') && form.get('confirmPassword')?.dirty">
+            <span class="absolute right-3 top-2.5 cursor-pointer text-gray-400 hover:text-gray-600"
+                  (click)="showCpw.set(!showCpw())">
+              <i [class]="showCpw() ? 'fas fa-eye-slash' : 'fas fa-eye'"></i>
+            </span>
+          </div>
           @if (form.hasError('passwordMismatch') && form.get('confirmPassword')?.dirty) {
             <p class="${ERROR_MSG}">Passwords do not match</p>
+          }
+          @if (!isEdit && !form.get('password')?.value) {
+            <p class="text-xs text-gray-400 mt-1">Enter the password above first</p>
           }
         </div>
 
       </form>
+
+      <!-- Server error — stays visible without dismissing the dialog -->
+      @if (serverError()) {
+        <div class="mx-6 mt-3 bg-red-50 border border-red-300 text-red-700 px-4 py-3 rounded text-sm flex items-start gap-2">
+          <i class="fas fa-exclamation-circle mt-0.5 flex-none"></i>
+          <span>{{ serverError() }}</span>
+        </div>
+      }
     </div>
 
     <!-- Dialog footer -->
@@ -174,9 +218,10 @@ const SECTION = 'space-y-4';
         Cancel
       </button>
       <button type="button" (click)="submit()"
-              [disabled]="form.invalid || saving"
+              [disabled]="form.invalid || form.pending || saving || checking"
               class="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-5 rounded text-sm
                      disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+        @if (checking) { <span class="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin inline-block mr-1"></span> }
         {{ saving ? 'Saving…' : isEdit ? 'Save Changes' : 'Add User' }}
       </button>
     </div>
@@ -192,15 +237,21 @@ export class UserFormDialogComponent implements OnInit {
 
   readonly timezones         = TIMEZONES;
   readonly minPasswordLength = MIN_PASSWORD_LENGTH;
-  readonly isEdit            = !!this.data.user;
-  readonly callerIsAdmin     = this.auth.isAdmin();
+  showPw      = signal(false);
+  showCpw     = signal(false);
+  serverError = signal('');
+  readonly isEdit        = !!this.data.user;
+  readonly callerIsAdmin = this.auth.isAdmin();
   saving = false;
 
   form = this.fb.group(
     {
-      username:        ['', [Validators.required, Validators.pattern(/^[a-zA-Z0-9_.\-]{3,30}$/)]],
+      username:        ['',
+        [Validators.required, Validators.pattern(/^[a-zA-Z0-9_.\-]{3,30}$/)],
+        [this.usernameAvailableValidator()],
+      ],
       name:            ['', Validators.required],
-      email:           ['', Validators.email],
+      email:           ['', Validators.email, [this.emailAvailableValidator()]],
       phone:           [''],
       timezone:        ['America/Chicago', Validators.required],
       emailEnabled:    [true],
@@ -214,12 +265,58 @@ export class UserFormDialogComponent implements OnInit {
     { validators: passwordMatchValidator },
   );
 
+  /** True while an async availability check is pending. */
+  get checking(): boolean {
+    const u = this.form.get('username');
+    const e = this.form.get('email');
+    return u?.status === 'PENDING' || e?.status === 'PENDING';
+  }
+
+  private usernameAvailableValidator(): AsyncValidatorFn {
+    return (ctrl: AbstractControl) => {
+      const value = (ctrl.value as string ?? '').trim();
+      if (!value || ctrl.disabled) return of(null);
+      const excludeId = this.data.user?.id ?? 0;
+      return timer(400).pipe(
+        switchMap(() => this.userSvc.checkUsername(value, excludeId)),
+        map(available => (available ? null : { usernameTaken: true })),
+        first(),
+      );
+    };
+  }
+
+  private emailAvailableValidator(): AsyncValidatorFn {
+    return (ctrl: AbstractControl) => {
+      const value = (ctrl.value as string ?? '').trim();
+      if (!value) return of(null); // email is optional
+      const excludeId = this.data.user?.id ?? 0;
+      return timer(400).pipe(
+        switchMap(() => this.userSvc.checkEmail(value, excludeId)),
+        map(available => (available ? null : { emailTaken: true })),
+        first(),
+      );
+    };
+  }
+
   ngOnInit(): void {
     if (this.data.user) {
       this.form.patchValue(this.data.user);
-      this.form.get('username')?.disable();
+      this.form.get('username')?.disable(); // username is immutable after creation
+    } else {
+      // New user — confirm password is required.
+      this.form.get('confirmPassword')?.setValidators(Validators.required);
+      this.form.get('confirmPassword')?.updateValueAndValidity();
     }
     if (!this.callerIsAdmin) this.form.get('isAdmin')?.disable();
+
+    // Disable confirmPassword until the password field has a value.
+    // Use the reactive API (enable/disable) rather than [disabled] in the template
+    // to avoid Angular's 'changed after checked' warning on reactive forms.
+    const cpw = this.form.get('confirmPassword')!;
+    const pw  = this.form.get('password')!;
+    const syncCpw = (val: string | null) => val ? cpw.enable() : cpw.disable();
+    syncCpw(pw.value ?? '');
+    pw.valueChanges.subscribe(syncCpw);
   }
 
   /** True if the control is invalid and has been touched. */
@@ -234,8 +331,9 @@ export class UserFormDialogComponent implements OnInit {
   }
 
   submit(): void {
-    if (this.form.invalid) return;
+    if (this.form.invalid || this.form.pending || this.checking) return;
     this.saving = true;
+    this.serverError.set('');
     const v = this.form.getRawValue();
 
     const payload: Omit<User, 'id' | 'createdAt'> = {
@@ -256,13 +354,26 @@ export class UserFormDialogComponent implements OnInit {
     save$.subscribe({
       next: (user: User) => {
         if (this.isEdit && v.password) {
-          this.userSvc.setPassword(user.id, v.password)
-            .subscribe({ complete: () => this.dialogRef.close(user) });
+          this.userSvc.setPassword(user.id, v.password).subscribe({
+            complete: () => this.dialogRef.close(user),
+            error: (err) => {
+              this.saving = false;
+              this.serverError.set(
+                err?.error?.error ?? 'Failed to update password. Please try again.');
+            },
+          });
         } else {
           this.dialogRef.close(user);
         }
       },
-      error: () => { this.saving = false; },
+      error: (err) => {
+        this.saving = false;
+        // Don't dismiss the dialog — show the error inline so the user can fix it.
+        const msg = err?.error?.error;
+        this.serverError.set(
+          msg ?? (this.isEdit ? 'Failed to save changes.' : 'Failed to create user.')
+        );
+      },
     });
   }
 

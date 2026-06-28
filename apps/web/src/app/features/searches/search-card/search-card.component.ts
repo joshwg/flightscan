@@ -1,7 +1,7 @@
 import { Component, Input, Output, EventEmitter, OnInit, inject } from '@angular/core';
 import { MatMenuModule } from '@angular/material/menu';
 
-import { FlightSearch, PriceStats, DailyPrice, WindowPrice } from '../../../core/models/models';
+import { FlightSearch, PriceStats, DailyPrice } from '../../../core/models/models';
 import { SearchService } from '../../../core/services/search.service';
 import { ReferenceService } from '../../../core/services/reference.service';
 import { CABIN_LABELS, CABIN_BADGE_CSS } from '../../../core/constants';
@@ -11,41 +11,30 @@ function cabinMeta(cls: string): CabinMeta {
   return { label: CABIN_LABELS[cls] ?? cls, css: CABIN_BADGE_CSS[cls] ?? 'bg-gray-100 text-gray-600' };
 }
 
-/** Points string + area-fill path for the sparkline SVG. */
+// ── Sparkline builder ─────────────────────────────────────────────────────────
+
 interface Sparkline {
-  points: string;   // for <polyline>
-  fillPath: string; // for <path> area below the line
+  points: string;
+  fillPath: string;
   dots: { cx: number; cy: number }[];
   viewBox: string;
 }
 
 const W = 280, H = 44, PAD = 4;
 
-function buildSparkline(series: DailyPrice[]): Sparkline | null {
+function buildSparkline(series: DailyPrice[], minP: number, maxP: number): Sparkline | null {
   if (series.length < 2) return null;
-
-  const prices = series.map(d => d.priceCents);
-  const minP = Math.min(...prices);
-  const maxP = Math.max(...prices);
   const range = maxP - minP || 1;
-
   const xOf = (i: number) => PAD + (i / (series.length - 1)) * (W - PAD * 2);
   const yOf = (p: number) => H - PAD - ((p - minP) / range) * (H - PAD * 2);
-
   const pts = series.map((d, i) => ({ x: xOf(i), y: yOf(d.priceCents) }));
-  const points = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-
-  // Area fill: line path + close at bottom
+  const points   = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
   const linePart = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-  const fillPath = `${linePart} L${pts[pts.length - 1].x.toFixed(1)},${H} L${pts[0].x.toFixed(1)},${H} Z`;
-
-  return {
-    points,
-    fillPath,
-    dots: pts.map(p => ({ cx: p.x, cy: p.y })),
-    viewBox: `0 0 ${W} ${H}`,
-  };
+  const fillPath = `${linePart} L${pts[pts.length-1].x.toFixed(1)},${H} L${pts[0].x.toFixed(1)},${H} Z`;
+  return { points, fillPath, dots: pts.map(p => ({ cx: p.x, cy: p.y })), viewBox: `0 0 ${W} ${H}` };
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
 
 @Component({
   selector: 'app-search-card',
@@ -115,83 +104,96 @@ function buildSparkline(series: DailyPrice[]): Sparkline | null {
       @if (stats?.hasData) {
         <div class="border border-gray-100 rounded-lg bg-gray-50 px-3 pt-3 pb-2 mb-3">
 
-          <!-- Current / Low / High row -->
-          <div class="flex items-end gap-4 mb-2">
+          <!-- Exact dates price -->
+          <div class="flex items-end gap-4 mb-1">
             <div>
-              <p class="text-[10px] uppercase tracking-widest text-gray-400 mb-0.5">Current</p>
-              <p class="text-xl font-bold text-gray-800">{{ fmtPrice(stats!.currentPriceCents, stats!.currency) }}</p>
+              <p class="text-[10px] uppercase tracking-widest text-gray-400 mb-0.5 flex items-center gap-1">
+                <span class="inline-block w-3 border-t-2 border-blue-600"></span>
+                Exact dates
+              </p>
+              <p class="text-xl font-bold text-gray-800">
+                {{ fmtPrice(stats!.exactPriceCents, stats!.currency) }}
+              </p>
+              @if (stats!.exactDepartDate) {
+                <p class="text-xs text-gray-400">
+                  {{ fmtShortDate(stats!.exactDepartDate) }}
+                  @if (stats!.exactReturnDate) { → {{ fmtShortDate(stats!.exactReturnDate) }} }
+                </p>
+              }
             </div>
-            <div>
-              <p class="text-[10px] uppercase tracking-widest text-green-500 mb-0.5">Low</p>
-              <p class="text-sm font-semibold text-green-700">{{ fmtPrice(stats!.lowestPriceCents, stats!.currency) }}</p>
-            </div>
-            <div>
-              <p class="text-[10px] uppercase tracking-widest text-red-400 mb-0.5">High</p>
-              <p class="text-sm font-semibold text-red-600">{{ fmtPrice(stats!.highestPriceCents, stats!.currency) }}</p>
-            </div>
-            <div class="text-right ml-auto">
+
+            <!-- Best in window (only when different) -->
+            @if (!stats!.bestIsSameAsExact) {
+              <div class="border-l border-gray-200 pl-4">
+                <p class="text-[10px] uppercase tracking-widest text-amber-500 mb-0.5 flex items-center gap-1">
+                  <span class="inline-block w-3 border-t-2 border-dashed border-amber-400"></span>
+                  Best in window
+                </p>
+                <p class="text-base font-bold text-amber-700">
+                  {{ fmtPrice(stats!.bestPriceCents, stats!.currency) }}
+                </p>
+                <p class="text-xs text-amber-600">
+                  {{ fmtShortDate(stats!.bestDepartDate) }}
+                  @if (stats!.bestReturnDate) { → {{ fmtShortDate(stats!.bestReturnDate) }} }
+                </p>
+              </div>
+            }
+
+            <div class="text-right ml-auto self-start">
               <p class="text-[10px] text-gray-400">{{ fmtDate(stats!.lastUpdated) }}</p>
+              <p class="text-[10px] text-gray-400">
+                Low {{ fmtPrice(stats!.lowestPriceCents, stats!.currency) }}
+                / High {{ fmtPrice(stats!.highestPriceCents, stats!.currency) }}
+              </p>
             </div>
           </div>
 
-          <!-- Flex-window price table (shown when flex > 0 and data exists) -->
-          @if (stats!.windowPrices && stats!.windowPrices.length > 1) {
-            <div class="mt-2 mb-1">
-              <table class="w-full text-xs">
-                <tbody>
-                  @for (wp of stats!.windowPrices; track wp.flightDate) {
-                    <tr [class]="wp.isExactDate ? 'font-semibold' : 'text-gray-500'">
-                      <td class="py-0.5 pr-2 w-28">
-                        {{ fmtShortDate(wp.flightDate) }}
-                        @if (wp.isExactDate) {
-                          <span class="ml-1 text-gray-400 font-normal">(exact)</span>
-                        }
-                      </td>
-                      <td class="py-0.5 text-right w-20"
-                          [class.text-green-700]="wp.isLowestInWindow"
-                          [class.text-gray-700]="!wp.isLowestInWindow">
-                        {{ fmtPrice(wp.priceCents, wp.currency) }}
-                      </td>
-                      <td class="py-0.5 pl-1 w-6">
-                        @if (wp.isLowestInWindow) {
-                          <span class="text-green-600" title="Best price in window">↓</span>
-                        }
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          }
-
-          <!-- Sparkline (30-day history) -->
-          @if (sparkline) {
-            <svg [attr.viewBox]="sparkline.viewBox"
+          <!-- Two-line sparkline -->
+          @if (exactSparkline || bestSparkline) {
+            <svg [attr.viewBox]="(exactSparkline ?? bestSparkline)!.viewBox"
                  class="w-full h-11"
                  preserveAspectRatio="none"
-                 aria-hidden="true">
-              <!-- Area fill -->
-              <path [attr.d]="sparkline.fillPath"
-                    fill="rgba(37,99,235,0.08)" stroke="none" />
-              <!-- Line -->
-              <polyline [attr.points]="sparkline.points"
-                        fill="none"
-                        stroke="#2563eb"
-                        stroke-width="1.5"
-                        stroke-linejoin="round"
-                        stroke-linecap="round" />
-              <!-- Data point dots -->
-              @for (dot of sparkline.dots; track $index) {
-                <circle [attr.cx]="dot.cx" [attr.cy]="dot.cy"
-                        r="2.5"
-                        fill="#2563eb" />
+                 aria-label="30-day price history">
+
+              @if (exactSparkline) {
+                <!-- Blue fill under exact line -->
+                <path [attr.d]="exactSparkline!.fillPath"
+                      fill="rgba(37,99,235,0.07)" stroke="none" />
+                <!-- Blue solid line — exact dates -->
+                <polyline [attr.points]="exactSparkline!.points"
+                          fill="none" stroke="#2563eb" stroke-width="1.5"
+                          stroke-linejoin="round" stroke-linecap="round" />
+                @for (dot of exactSparkline!.dots; track $index) {
+                  <circle [attr.cx]="dot.cx" [attr.cy]="dot.cy" r="2" fill="#2563eb" />
+                }
+              }
+
+              @if (bestSparkline && !stats!.bestIsSameAsExact) {
+                <!-- Amber dashed line — best in window -->
+                <polyline [attr.points]="bestSparkline!.points"
+                          fill="none" stroke="#f59e0b" stroke-width="1.5"
+                          stroke-dasharray="4 3"
+                          stroke-linejoin="round" stroke-linecap="round" />
+                @for (dot of bestSparkline!.dots; track $index) {
+                  <circle [attr.cx]="dot.cx" [attr.cy]="dot.cy" r="2" fill="#f59e0b" />
+                }
               }
             </svg>
-          } @else if (stats!.dailySeries.length === 1) {
-            <!-- Single data point — just show a dot centred -->
-            <div class="flex items-center justify-center h-11">
+
+            @if (!stats!.bestIsSameAsExact && bestSparkline) {
+              <div class="flex gap-4 text-[10px] text-gray-400 mt-1">
+                <span class="flex items-center gap-1">
+                  <span class="inline-block w-4 border-t-2 border-blue-600"></span> Exact dates
+                </span>
+                <span class="flex items-center gap-1">
+                  <span class="inline-block w-4 border-t-2 border-dashed border-amber-400"></span> Best in window
+                </span>
+              </div>
+            }
+          } @else if ((stats!.exactSeries?.length ?? 0) >= 1) {
+            <div class="flex items-center gap-2 h-11 text-xs text-gray-400">
               <span class="w-2 h-2 rounded-full bg-blue-600 inline-block"></span>
-              <span class="text-xs text-gray-400 ml-2">1 data point so far</span>
+              1 data point so far
             </div>
           }
 
@@ -204,13 +206,15 @@ function buildSparkline(series: DailyPrice[]): Sparkline | null {
           @if (include.length > 0) {
             <span class="text-gray-400">Only:</span>
             @for (a of include; track a) {
-              <span class="bg-blue-50 text-blue-600 border border-blue-200 rounded px-1.5 font-mono">{{ a }}</span>
+              <span class="bg-blue-50 text-blue-600 border border-blue-200 rounded px-1.5 font-mono cursor-default"
+                    [title]="airlineName(a)">{{ a }}</span>
             }
           }
           @if (exclude.length > 0) {
             <span class="text-gray-400 ml-1">Excl:</span>
             @for (a of exclude; track a) {
-              <span class="bg-red-50 text-red-500 border border-red-200 rounded px-1.5 font-mono">{{ a }}</span>
+              <span class="bg-red-50 text-red-500 border border-red-200 rounded px-1.5 font-mono cursor-default"
+                    [title]="airlineName(a)">{{ a }}</span>
             }
           }
         </div>
@@ -220,7 +224,7 @@ function buildSparkline(series: DailyPrice[]): Sparkline | null {
       <div class="flex items-center justify-between pt-2.5 border-t border-gray-100">
         <span class="text-sm text-gray-500 italic truncate mr-3">{{ search.title }}</span>
         <button
-          (click)="run.emit(search.id)"
+          (click)="onRun()"
           [disabled]="loading"
           class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-1 rounded text-sm
                  disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex-none"
@@ -242,17 +246,36 @@ export class SearchCardComponent implements OnInit {
   private ref       = inject(ReferenceService);
   private searchSvc = inject(SearchService);
 
-  stats:     PriceStats | null = null;
-  sparkline: Sparkline   | null = null;
+  stats:         PriceStats | null = null;
+  exactSparkline: Sparkline | null = null;
+  bestSparkline:  Sparkline | null = null;
 
-  ngOnInit(): void {
+  ngOnInit(): void { this.loadStats(); }
+
+  loadStats(): void {
     this.searchSvc.getPriceStats(this.search.id).subscribe({
       next: s => {
         this.stats = s;
-        this.sparkline = s.hasData ? buildSparkline(s.dailySeries) : null;
+        if (!s.hasData) return;
+
+        // Use the shared Y scale across both series so lines are comparable.
+        const allPrices = [...(s.exactSeries ?? []), ...(s.bestSeries ?? [])]
+          .map(d => d.priceCents);
+        const minP = allPrices.length ? Math.min(...allPrices) : 0;
+        const maxP = allPrices.length ? Math.max(...allPrices) : 1;
+
+        this.exactSparkline = s.exactSeries?.length >= 2
+          ? buildSparkline(s.exactSeries, minP, maxP) : null;
+        this.bestSparkline = (!s.bestIsSameAsExact && s.bestSeries?.length >= 2)
+          ? buildSparkline(s.bestSeries, minP, maxP) : null;
       },
-      error: () => { /* stats are optional — card still renders without them */ },
+      error: () => {},
     });
+  }
+
+  onRun(): void {
+    this.run.emit(this.search.id);
+    setTimeout(() => this.loadStats(), 2500);
   }
 
   get cabin():   CabinMeta { return cabinMeta(this.search.cabinClass); }
@@ -261,6 +284,13 @@ export class SearchCardComponent implements OnInit {
 
   cityName(iata: string): string {
     return this.ref.airports.find(a => a.iata === iata)?.city ?? iata;
+  }
+
+  /** Full airline name tooltip.  When the code isn't in our database, returns a note
+   *  so the tooltip is visibly different from the chip text rather than looking broken. */
+  airlineName(iata: string): string {
+    const a = this.ref.airlines.find(x => x.iata === iata.toUpperCase());
+    return a ? `${a.name} (${iata})` : `${iata} — not in airline database`;
   }
 
   fmtDate(iso: string): string {

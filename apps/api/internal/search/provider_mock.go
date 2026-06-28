@@ -32,12 +32,18 @@ func (m *MockProvider) FetchPrice(_ context.Context, fs model.FlightSearch) (Pri
 	if fs.DirectOnly {
 		base += 7000
 	}
+	retDate := ""
+	if fs.ReturnDate != nil {
+		retDate = fs.ReturnDate.Format("2006-01-02")
+	}
 	return PriceResult{
 		Currency:        "USD",
 		TotalPriceCents: base,
 		ObservedAt:      time.Now().UTC(),
 		Provider:        m.Name(),
 		DeepLink:        "https://example.com/book",
+		FlightDate:      fs.DepartureDate.Format("2006-01-02"),
+		ReturnDate:      retDate,
 		RawPayload:      map[string]any{"mock": true},
 	}, nil
 }

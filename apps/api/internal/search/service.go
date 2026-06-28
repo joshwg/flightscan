@@ -94,79 +94,138 @@ type SweepResult struct {
 
 // ─── Flex-date expansion ──────────────────────────────────────────────────────
 
-// flightDates returns all departure dates to query for a given search.
-// For flex=0 this is just the departure date itself.
-func flightDates(fs model.FlightSearch) []time.Time {
-	center := fs.DepartureDate
-	flex := fs.DepartureFlexDays
-	var dates []time.Time
-	for offset := -flex; offset <= flex; offset++ {
-		d := center.AddDate(0, 0, offset)
-		// Skip impossible round-trip combos where return would precede departure.
-		if fs.ReturnDate != nil {
-			ret := fs.ReturnDate.AddDate(0, 0, offset)
-			if !ret.After(d) {
-				continue
-			}
-		}
-		dates = append(dates, d)
-	}
-	if len(dates) == 0 {
-		dates = append(dates, center)
-	}
-	return dates
+// DatePair is one specific (departure, optional-return) combination to price.
+type DatePair struct {
+	Departure time.Time
+	Return    *time.Time // nil for one-way
 }
 
-// fetchAllDates queries the provider for every date in the flex window and
-// returns one PriceResult per date, each tagged with its FlightDate.
-// For non-flex searches (FlexDays==0) this is a single call.
-func (s *Service) fetchAllDates(ctx context.Context, fs model.FlightSearch) ([]PriceResult, error) {
-	dates := flightDates(fs)
-	results := make([]PriceResult, 0, len(dates))
-	centerDate := fs.DepartureDate.Format("2006-01-02")
+// allDateCombinations returns the full Cartesian product of departure ×
+// return date offsets.  For one-way searches only the departure varies.
+// Combinations where the return date ≤ departure are excluded.
+func allDateCombinations(fs model.FlightSearch) []DatePair {
+	var pairs []DatePair
+	for depOff := -fs.DepartureFlexDays; depOff <= fs.DepartureFlexDays; depOff++ {
+		dep := fs.DepartureDate.AddDate(0, 0, depOff)
 
-	for _, dep := range dates {
-		// Build a search struct for this specific date.
-		specific := fs
-		specific.DepartureDate = dep
-		if fs.ReturnDate != nil {
-			offset := dep.Sub(fs.DepartureDate)
-			ret := fs.ReturnDate.Add(offset)
-			specific.ReturnDate = &ret
+		if fs.TripType == "round_trip" && fs.ReturnDate != nil {
+			for retOff := -fs.ReturnFlexDays; retOff <= fs.ReturnFlexDays; retOff++ {
+				ret := fs.ReturnDate.AddDate(0, 0, retOff)
+				if ret.After(dep) {
+					r := ret
+					pairs = append(pairs, DatePair{Departure: dep, Return: &r})
+				}
+			}
+		} else {
+			pairs = append(pairs, DatePair{Departure: dep})
 		}
+	}
+	if len(pairs) == 0 {
+		pairs = append(pairs, DatePair{Departure: fs.DepartureDate, Return: fs.ReturnDate})
+	}
+	return pairs
+}
+
+// fetchAllDates queries the provider for every (departure, return) combination
+// in the flex window and returns one PriceResult per valid pair.
+func (s *Service) fetchAllDates(ctx context.Context, fs model.FlightSearch) ([]PriceResult, error) {
+	pairs := allDateCombinations(fs)
+	results := make([]PriceResult, 0, len(pairs))
+
+	for _, pair := range pairs {
+		specific := fs
+		specific.DepartureDate = pair.Departure
+		specific.ReturnDate = pair.Return
 
 		pr, err := s.provider.FetchPrice(ctx, specific)
 		if err != nil {
-			log.Printf("fetchAllDates: %s→%s on %s: %v",
-				fs.OriginAirport, fs.DestinationAirport, dep.Format("2006-01-02"), err)
+			dep := pair.Departure.Format("2006-01-02")
+			ret := ""
+			if pair.Return != nil {
+				ret = " / " + pair.Return.Format("2006-01-02")
+			}
+			log.Printf("fetchAllDates: %s→%s %s%s: %v",
+				fs.OriginAirport, fs.DestinationAirport, dep, ret, err)
 			continue
 		}
-		pr.FlightDate = dep.Format("2006-01-02")
-		_ = centerDate // used below for clarity
+		pr.FlightDate = pair.Departure.Format("2006-01-02")
+		if pair.Return != nil {
+			pr.ReturnDate = pair.Return.Format("2006-01-02")
+		}
 		results = append(results, pr)
 	}
 
 	if len(results) == 0 {
-		return nil, fmt.Errorf("no prices returned for %s→%s", fs.OriginAirport, fs.DestinationAirport)
+		return nil, fmt.Errorf("no prices returned for %s→%s",
+			fs.OriginAirport, fs.DestinationAirport)
 	}
 	return results, nil
 }
 
-// bestResult returns the PriceResult with the lowest TotalPriceCents.
-func bestResult(results []PriceResult) PriceResult {
-	best := results[0]
-	for _, r := range results[1:] {
-		if r.TotalPriceCents < best.TotalPriceCents {
-			best = r
+// ProviderName returns the name of the configured flight provider (e.g. "mock", "duffel").
+func (s *Service) ProviderName() string { return s.provider.Name() }
+
+// RecordSweep persists a SweepResult to the sweeps history table.
+func (s *Service) RecordSweep(ctx context.Context, result SweepResult) {
+	rec := model.SweepRecord{
+		RanAt:         time.Now().UTC(),
+		TotalSearches: result.TotalSearches,
+		UniqueRoutes:  result.UniqueRoutes,
+		Improved:      result.Improved,
+		Errors:        result.Errors,
+	}
+	if err := s.repo.RecordSweep(ctx, rec); err != nil {
+		log.Printf("RecordSweep: %v", err)
+	}
+}
+
+// ─── Exact + best helpers ─────────────────────────────────────────────────────
+
+// sweepPrices holds the two results we store per run.
+type sweepPrices struct {
+	Exact *PriceResult // price for the originally requested dates (nil if not found in window)
+	Best  PriceResult  // cheapest combination found
+}
+
+// classifyResults separates the all-combinations result into the exact-dates
+// price and the cheapest price.
+func classifyResults(prices []PriceResult, fs model.FlightSearch) sweepPrices {
+	exactDep := fs.DepartureDate.Format("2006-01-02")
+	exactRet := ""
+	if fs.ReturnDate != nil {
+		exactRet = fs.ReturnDate.Format("2006-01-02")
+	}
+
+	best := prices[0]
+	var exact *PriceResult
+	for _, pr := range prices {
+		if pr.TotalPriceCents < best.TotalPriceCents {
+			best = pr
+		}
+		if pr.FlightDate == exactDep && pr.ReturnDate == exactRet {
+			p := pr
+			exact = &p
 		}
 	}
-	return best
+	return sweepPrices{Exact: exact, Best: best}
+}
+
+// recordPair stores at most two snapshots: one for the exact dates and one for
+// the best combination.  If the cheapest happens to fall on the exact dates,
+// we still store both records so the two time-series can be queried separately.
+func (s *Service) recordPair(ctx context.Context, searchID int64, sp sweepPrices) error {
+	if sp.Exact != nil {
+		if err := s.repo.RecordSnapshot(ctx, priceToSnapshot(searchID, *sp.Exact, "exact")); err != nil {
+			return err
+		}
+	}
+	return s.repo.RecordSnapshot(ctx, priceToSnapshot(searchID, sp.Best, "best"))
 }
 
 // ─── RunSearch (on-demand) ────────────────────────────────────────────────────
 
-// RunSearch fetches prices for all dates in the flex window and records one
-// snapshot per date. Returns a RunResult based on the best price found.
+// RunSearch searches ALL date combinations in the flex window, stores exactly
+// 2 snapshots (exact dates + cheapest combo), and returns the best price found.
 func (s *Service) RunSearch(ctx context.Context, searchID int64) (RunResult, error) {
 	searchItem, err := s.repo.GetSearch(ctx, searchID)
 	if err != nil {
@@ -183,27 +242,22 @@ func (s *Service) RunSearch(ctx context.Context, searchID int64) (RunResult, err
 		return RunResult{}, fmt.Errorf("fetch price: %w", err)
 	}
 
-	// Store one snapshot per flight date.
-	for _, pr := range prices {
-		snap := priceToSnapshot(searchItem.ID, pr)
-		if err := s.repo.RecordSnapshot(ctx, snap); err != nil {
-			return RunResult{}, err
-		}
+	sp := classifyResults(prices, searchItem)
+	if err := s.recordPair(ctx, searchItem.ID, sp); err != nil {
+		return RunResult{}, err
 	}
 
-	best := bestResult(prices)
-	bestSnap := priceToSnapshot(searchItem.ID, best)
-
+	bestSnap := priceToSnapshot(searchItem.ID, sp.Best, "best")
 	result := RunResult{
 		SearchID:        searchID,
 		CurrentSnapshot: bestSnap,
 		BestSnapshot:    previousBest,
 		Summary: fmt.Sprintf("Observed %s %s → %s at $%.2f",
 			searchItem.CabinClass, searchItem.OriginAirport,
-			searchItem.DestinationAirport, float64(best.TotalPriceCents)/100),
+			searchItem.DestinationAirport, float64(sp.Best.TotalPriceCents)/100),
 	}
 
-	if previousBest == nil || best.TotalPriceCents < previousBest.TotalPriceCents {
+	if previousBest == nil || sp.Best.TotalPriceCents < previousBest.TotalPriceCents {
 		result.PriceImproved = true
 		summary, err := s.notifyImprovement(ctx, searchItem, bestSnap, previousBest)
 		if err != nil {
@@ -217,19 +271,18 @@ func (s *Service) RunSearch(ctx context.Context, searchID int64) (RunResult, err
 
 // ─── RunDailySweep (batch, deduplicated) ─────────────────────────────────────
 
-// RunDailySweep fetches prices for all active searches, deduplicating so that
-// searches with identical parameters make only one provider call.
+// RunDailySweep fetches all date combinations for every active search,
+// deduplicating by SearchKey so each unique route is only queried once.
+// Stores exactly 2 snapshots per search per run: 'exact' and 'best'.
 func (s *Service) RunDailySweep(ctx context.Context) (SweepResult, error) {
 	searches, err := s.repo.ActiveSearches(ctx)
 	if err != nil {
 		return SweepResult{}, fmt.Errorf("load active searches: %w", err)
 	}
 
-	// ── Group by SearchKey (deduplicate) ──────────────────────────────────────
 	groups := make(map[SearchKey][]model.FlightSearch)
 	for _, fs := range searches {
-		k := keyFor(fs)
-		groups[k] = append(groups[k], fs)
+		groups[keyFor(fs)] = append(groups[keyFor(fs)], fs)
 	}
 
 	result := SweepResult{
@@ -240,9 +293,7 @@ func (s *Service) RunDailySweep(ctx context.Context) (SweepResult, error) {
 	log.Printf("daily sweep: %d active searches → %d unique routes via %s",
 		result.TotalSearches, result.UniqueRoutes, s.provider.Name())
 
-	// ── One multi-date fetch per unique route ─────────────────────────────────
 	for key, group := range groups {
-		// Use first search in the group as the template for date expansion.
 		prices, err := s.fetchAllDates(ctx, group[0])
 		if err != nil {
 			log.Printf("daily sweep: fetch failed %s→%s (%s): %v",
@@ -250,17 +301,15 @@ func (s *Service) RunDailySweep(ctx context.Context) (SweepResult, error) {
 			result.Errors++
 			continue
 		}
-		best := bestResult(prices)
 
-		// Distribute all per-date snapshots to every search sharing this key.
+		// Classify once; apply to every search sharing this key.
+		sp := classifyResults(prices, group[0])
+
 		for _, fs := range group {
-			for _, pr := range prices {
-				snap := priceToSnapshot(fs.ID, pr)
-				if err := s.repo.RecordSnapshot(ctx, snap); err != nil {
-					log.Printf("daily sweep: record snapshot searchID=%d date=%s: %v",
-						fs.ID, pr.FlightDate, err)
-					result.Errors++
-				}
+			if err := s.recordPair(ctx, fs.ID, sp); err != nil {
+				log.Printf("daily sweep: record searchID=%d: %v", fs.ID, err)
+				result.Errors++
+				continue
 			}
 
 			previousBest, err := s.repo.BestSnapshot(ctx, fs.ID)
@@ -270,8 +319,8 @@ func (s *Service) RunDailySweep(ctx context.Context) (SweepResult, error) {
 				continue
 			}
 
-			bestSnap := priceToSnapshot(fs.ID, best)
-			if previousBest == nil || best.TotalPriceCents < previousBest.TotalPriceCents {
+			bestSnap := priceToSnapshot(fs.ID, sp.Best, "best")
+			if previousBest == nil || sp.Best.TotalPriceCents < previousBest.TotalPriceCents {
 				result.Improved++
 				if _, err := s.notifyImprovement(ctx, fs, bestSnap, previousBest); err != nil {
 					log.Printf("daily sweep: notify searchID=%d: %v", fs.ID, err)
@@ -316,7 +365,12 @@ func (s *Service) notifyImprovement(
 	return summary, nil
 }
 
-func priceToSnapshot(searchID int64, p PriceResult) model.PriceSnapshot {
+func priceToSnapshot(searchID int64, p PriceResult, snapshotType string) model.PriceSnapshot {
+	var retDate *string
+	if p.ReturnDate != "" {
+		s := p.ReturnDate
+		retDate = &s
+	}
 	return model.PriceSnapshot{
 		SearchID:        searchID,
 		Currency:        p.Currency,
@@ -325,6 +379,8 @@ func priceToSnapshot(searchID int64, p PriceResult) model.PriceSnapshot {
 		Provider:        p.Provider,
 		DeepLink:        p.DeepLink,
 		FlightDate:      p.FlightDate,
+		ReturnDate:      retDate,
+		SnapshotType:    snapshotType,
 		RawPayload:      p.RawPayload,
 	}
 }

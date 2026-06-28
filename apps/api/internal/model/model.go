@@ -31,6 +31,10 @@ type User struct {
 
 	// PasswordHash is intentionally excluded from JSON output.
 	PasswordHash string `json:"-"`
+
+	// TermsAgreedAt is nil until the user has accepted the Terms & Conditions.
+	// Protected routes check this field; unagreed users are redirected to /agree-terms.
+	TermsAgreedAt *time.Time `json:"termsAgreedAt,omitempty"`
 }
 
 func (u *User) Validate() error {
@@ -148,6 +152,26 @@ func (f *FlightSearch) Validate() error {
 
 // ─── PriceSnapshot & Notification ─────────────────────────────────────────────
 
+// ─── Admin status ────────────────────────────────────────────────────────────
+
+// SweepRecord is one row from the sweeps table.
+type SweepRecord struct {
+	ID            int64     `json:"id"`
+	RanAt         time.Time `json:"ranAt"`
+	TotalSearches int       `json:"totalSearches"`
+	UniqueRoutes  int       `json:"uniqueRoutes"`
+	Improved      int       `json:"improved"`
+	Errors        int       `json:"errors"`
+}
+
+// AdminStatus is returned by GET /api/admin/status.
+type AdminStatus struct {
+	Provider      string       `json:"provider"`
+	DailyScanHour int          `json:"dailyScanHour"`
+	NextSweepAt   time.Time    `json:"nextSweepAt"`
+	LastSweep     *SweepRecord `json:"lastSweep"` // nil if no sweep has run yet
+}
+
 // ─── PriceStats ───────────────────────────────────────────────────────────────
 
 // DailyPrice is the last recorded price on a single UTC calendar day.
@@ -159,27 +183,41 @@ type DailyPrice struct {
 
 // PriceStats is returned by GET /api/searches/{id}/price-stats.
 type PriceStats struct {
-	HasData           bool         `json:"hasData"`
-	CurrentPriceCents int          `json:"currentPriceCents"`
-	LowestPriceCents  int          `json:"lowestPriceCents"`
-	HighestPriceCents int          `json:"highestPriceCents"`
-	Currency          string       `json:"currency"`
-	LastUpdated       time.Time    `json:"lastUpdated"`
-	// DailySeries holds one entry per UTC day for the past 30 days,
-	// using the last (most recent) snapshot observed that day.
-	DailySeries []DailyPrice `json:"dailySeries"`
-	// WindowPrices is populated for flex-date searches: one entry per date in
-	// the departure window from the most recent sweep. Empty when FlexDays==0.
-	WindowPrices []WindowPrice `json:"windowPrices"`
+	HasData           bool      `json:"hasData"`
+	Currency          string    `json:"currency"`
+	LastUpdated       time.Time `json:"lastUpdated"`
+	LowestPriceCents  int       `json:"lowestPriceCents"`
+	HighestPriceCents int       `json:"highestPriceCents"`
+
+	// Exact dates — price for the originally requested departure/return dates.
+	ExactPriceCents int    `json:"exactPriceCents"`
+	ExactDepartDate string `json:"exactDepartDate"` // yyyy-MM-dd
+	ExactReturnDate string `json:"exactReturnDate"` // yyyy-MM-dd or "" for one-way
+
+	// Best in window — the cheapest (departure, return) combination found.
+	// Equal to the exact dates when no cheaper combination exists.
+	BestPriceCents    int    `json:"bestPriceCents"`
+	BestDepartDate    string `json:"bestDepartDate"`
+	BestReturnDate    string `json:"bestReturnDate"`
+	BestIsSameAsExact bool   `json:"bestIsSameAsExact"`
+
+	// 30-day time series — one data point per UTC calendar day.
+	// ExactSeries tracks the price for the exact requested dates over time.
+	// BestSeries tracks the cheapest combination available each day.
+	// When flex days = 0, both series are identical.
+	ExactSeries []DailyPrice `json:"exactSeries"`
+	BestSeries  []DailyPrice `json:"bestSeries"`
 }
 
-// WindowPrice is a price for one specific flight date within a flex window.
+// WindowPrice is the price for one specific (departure, return) date pair
+// within a flex-date window.  ReturnDate is empty for one-way searches.
 type WindowPrice struct {
-	FlightDate       string `json:"flightDate"`
+	FlightDate       string `json:"flightDate"`        // departure yyyy-MM-dd
+	ReturnDate       string `json:"returnDate"`         // return yyyy-MM-dd; empty for one-way
 	PriceCents       int    `json:"priceCents"`
 	Currency         string `json:"currency"`
-	IsExactDate      bool   `json:"isExactDate"`
-	IsLowestInWindow bool   `json:"isLowestInWindow"`
+	IsExactDates     bool   `json:"isExactDates"`      // true = matches the originally requested dates
+	IsLowestInWindow bool   `json:"isLowestInWindow"`  // true = cheapest combination in the window
 }
 
 // ─── PriceSnapshot ────────────────────────────────────────────────────────────
@@ -192,10 +230,14 @@ type PriceSnapshot struct {
 	ObservedAt      time.Time      `json:"observedAt"`
 	Provider        string         `json:"provider"`
 	DeepLink        string         `json:"deepLink"`
-	// FlightDate is the specific departure date this price is for (yyyy-MM-dd).
-	// Empty for pre-existing snapshots recorded before flex-date support was added.
-	FlightDate      string         `json:"flightDate,omitempty"`
-	RawPayload      map[string]any `json:"rawPayload"`
+	// FlightDate is the specific departure date (yyyy-MM-dd).
+	FlightDate string `json:"flightDate,omitempty"`
+	// ReturnDate is the specific return date (yyyy-MM-dd); empty/NULL for one-way.
+	ReturnDate *string `json:"returnDate,omitempty"`
+	// SnapshotType is 'exact' (requested dates) or 'best' (cheapest in window).
+	// Empty for legacy snapshots recorded before flex-date support.
+	SnapshotType string `json:"snapshotType,omitempty"`
+	RawPayload   map[string]any `json:"rawPayload"`
 }
 
 type Notification struct {

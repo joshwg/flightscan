@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"flightscan/apps/api/internal/auth"
+	"flightscan/apps/api/internal/config"
 	"flightscan/apps/api/internal/db"
 	"flightscan/apps/api/internal/model"
 	"flightscan/apps/api/internal/search"
@@ -18,13 +19,15 @@ import (
 type Router struct {
 	repo    *db.Repository
 	service *search.Service
+	cfg     config.Config
 	mux     *http.ServeMux
 }
 
-func NewRouter(repo *db.Repository, service *search.Service) http.Handler {
+func NewRouter(repo *db.Repository, service *search.Service, cfg config.Config) http.Handler {
 	r := &Router{
 		repo:    repo,
 		service: service,
+		cfg:     cfg,
 		mux:     http.NewServeMux(),
 	}
 	r.routes()
@@ -38,10 +41,14 @@ func (r *Router) routes() {
 	r.mux.HandleFunc("POST /api/auth/logout", r.handleLogout)
 
 	// ── Authenticated ────────────────────────────────────────────────────────
-	r.mux.Handle("GET /api/auth/me", r.auth(r.handleMe))
+	r.mux.Handle("GET /api/auth/me",           r.auth(r.handleMe))
+	r.mux.Handle("POST /api/auth/agree-terms", r.auth(r.handleAgreeTerms))
 
-	// Users — read is auth-only; write is admin-only
-	r.mux.Handle("GET /api/users",              r.auth(r.handleListUsers))
+	// Users — listing all users is admin-only; non-admins use /api/auth/me
+	r.mux.Handle("GET /api/users",                   r.admin(r.handleListUsers))
+	// Check availability without exposing the full user list (auth required, non-admin safe)
+	r.mux.Handle("GET /api/users/check-username", r.auth(r.handleCheckUsername))
+	r.mux.Handle("GET /api/users/check-email",    r.auth(r.handleCheckEmail))
 	r.mux.Handle("POST /api/users",             r.admin(r.handleCreateUser))
 	r.mux.Handle("GET /api/users/{id}",         r.auth(r.handleGetUser))
 	r.mux.Handle("PUT /api/users/{id}",         r.auth(r.handleUpdateUser)) // self-edit allowed; admin can edit anyone
@@ -57,6 +64,10 @@ func (r *Router) routes() {
 	r.mux.Handle("POST /api/searches/{id}/run",      r.auth(r.handleRunSearch))
 	r.mux.Handle("GET /api/searches/{id}/snapshots",   r.auth(r.handleListSnapshots))
 	r.mux.Handle("GET /api/searches/{id}/price-stats", r.auth(r.handleGetPriceStats))
+
+	// Admin
+	r.mux.Handle("GET /api/admin/status",  r.admin(r.handleAdminStatus))
+	r.mux.Handle("POST /api/admin/scan",   r.admin(r.handleAdminScan))
 }
 
 // ─── Health ───────────────────────────────────────────────────────────────────
@@ -82,6 +93,40 @@ func (r *Router) handleHealth(w http.ResponseWriter, req *http.Request) {
 }
 
 // ─── Users ────────────────────────────────────────────────────────────────────
+
+// GET /api/users/check-username?username=foo[&excludeId=2]
+// Returns {"available":true} or {"available":false}.
+// excludeId (optional) exempts that user's own username from the clash check (for edits).
+func (r *Router) handleCheckUsername(w http.ResponseWriter, req *http.Request) {
+	username := req.URL.Query().Get("username")
+	excludeID, _ := strconv.ParseInt(req.URL.Query().Get("excludeId"), 10, 64)
+	if username == "" {
+		writeJSON(w, http.StatusOK, map[string]bool{"available": false})
+		return
+	}
+	ok, err := r.repo.UsernameAvailable(req.Context(), username, excludeID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"available": ok})
+}
+
+// GET /api/users/check-email?email=foo@bar.com[&excludeId=2]
+func (r *Router) handleCheckEmail(w http.ResponseWriter, req *http.Request) {
+	email := req.URL.Query().Get("email")
+	excludeID, _ := strconv.ParseInt(req.URL.Query().Get("excludeId"), 10, 64)
+	if email == "" {
+		writeJSON(w, http.StatusOK, map[string]bool{"available": true})
+		return
+	}
+	ok, err := r.repo.EmailAvailable(req.Context(), email, excludeID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"available": ok})
+}
 
 func (r *Router) handleListUsers(w http.ResponseWriter, req *http.Request) {
 	users, err := r.repo.ListUsers(req.Context())

@@ -31,6 +31,7 @@ func (s *Scheduler) Start(ctx context.Context) {
 			} else {
 				log.Printf("scheduler: sweep complete — %d searches, %d unique routes, %d improved, %d errors",
 					result.TotalSearches, result.UniqueRoutes, result.Improved, result.Errors)
+				s.service.RecordSweep(ctx, result)
 			}
 		}
 	}

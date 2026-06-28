@@ -86,6 +86,23 @@ func (r *Router) handleMe(w http.ResponseWriter, req *http.Request) {
 	writeJSON(w, http.StatusOK, u)
 }
 
+// POST /api/auth/agree-terms  — records the authenticated user's acceptance of T&C.
+// Admins are exempt but can still call this endpoint without error.
+func (r *Router) handleAgreeTerms(w http.ResponseWriter, req *http.Request) {
+	caller, _ := userFromContext(req.Context())
+	if err := r.repo.AgreeTerms(req.Context(), caller.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	user, err := r.repo.GetUser(req.Context(), caller.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	user.PasswordHash = ""
+	writeJSON(w, http.StatusOK, user)
+}
+
 // PUT /api/users/{id}/password  — admin sets any user's password.
 // body: {"password":"…"}
 func (r *Router) handleSetPassword(w http.ResponseWriter, req *http.Request) {

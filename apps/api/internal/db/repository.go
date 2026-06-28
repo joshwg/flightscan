@@ -22,6 +22,36 @@ func NewRepository(db *sql.DB) *Repository {
 	return &Repository{db: db}
 }
 
+// ─── Sweeps ───────────────────────────────────────────────────────────────────
+
+func (r *Repository) RecordSweep(ctx context.Context, s model.SweepRecord) error {
+	_, err := r.db.ExecContext(ctx,
+		`INSERT INTO sweeps (ran_at, total_searches, unique_routes, improved, errors)
+		 VALUES (?, ?, ?, ?, ?)`,
+		s.RanAt.Format(time.RFC3339),
+		s.TotalSearches, s.UniqueRoutes, s.Improved, s.Errors)
+	if err != nil {
+		return fmt.Errorf("record sweep: %w", err)
+	}
+	return nil
+}
+
+func (r *Repository) LastSweep(ctx context.Context) (*model.SweepRecord, error) {
+	row := r.db.QueryRowContext(ctx,
+		`SELECT id, ran_at, total_searches, unique_routes, improved, errors
+		 FROM sweeps ORDER BY ran_at DESC LIMIT 1`)
+	var s model.SweepRecord
+	var ranAt string
+	if err := row.Scan(&s.ID, &ranAt, &s.TotalSearches, &s.UniqueRoutes, &s.Improved, &s.Errors); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("last sweep: %w", err)
+	}
+	s.RanAt, _ = time.Parse(time.RFC3339, ranAt)
+	return &s, nil
+}
+
 // ─── Health ───────────────────────────────────────────────────────────────────
 
 // HealthStat holds the summary counts returned by a single DB ping.
@@ -51,7 +81,7 @@ func (r *Repository) HealthStats(ctx context.Context) (HealthStat, error) {
 // ─── User CRUD ────────────────────────────────────────────────────────────────
 
 const userSelect = `SELECT id, username, name, email, phone, timezone,
-	sms_enabled, email_enabled, is_admin, password_hash, created_at FROM users`
+	sms_enabled, email_enabled, is_admin, password_hash, created_at, terms_agreed_at FROM users`
 
 func (r *Repository) CreateUser(ctx context.Context, user model.User) (model.User, error) {
 	if user.Timezone == "" {
@@ -116,7 +146,9 @@ func (r *Repository) GetUser(ctx context.Context, userID int64) (model.User, err
 }
 
 func (r *Repository) GetUserByUsername(ctx context.Context, username string) (model.User, error) {
-	row := r.db.QueryRowContext(ctx, userSelect+` WHERE username = ?`, username)
+	// COLLATE NOCASE: login works regardless of the case the user types.
+	// The stored value retains its original casing ("Admin" stays "Admin").
+	row := r.db.QueryRowContext(ctx, userSelect+` WHERE username = ? COLLATE NOCASE`, username)
 	u, err := scanUser(row)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -158,6 +190,46 @@ func (r *Repository) UpdateUser(ctx context.Context, userID int64, user model.Us
 		return model.User{}, ErrNotFound
 	}
 	return r.GetUser(ctx, userID)
+}
+
+// AgreeTerms records the timestamp at which the user accepted the Terms & Conditions.
+// UsernameAvailable returns true when no user (other than excludeID) has the given username.
+// excludeID should be 0 when creating a new user.
+func (r *Repository) UsernameAvailable(ctx context.Context, username string, excludeID int64) (bool, error) {
+	row := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(1) FROM users WHERE username = ? COLLATE NOCASE AND id != ?`,
+		username, excludeID)
+	var n int
+	if err := row.Scan(&n); err != nil {
+		return false, fmt.Errorf("check username: %w", err)
+	}
+	return n == 0, nil
+}
+
+// EmailAvailable returns true when no user (other than excludeID) has the given email.
+func (r *Repository) EmailAvailable(ctx context.Context, email string, excludeID int64) (bool, error) {
+	row := r.db.QueryRowContext(ctx,
+		`SELECT COUNT(1) FROM users WHERE email = ? AND id != ?`,
+		strings.ToLower(email), excludeID)
+	var n int
+	if err := row.Scan(&n); err != nil {
+		return false, fmt.Errorf("check email: %w", err)
+	}
+	return n == 0, nil
+}
+
+func (r *Repository) AgreeTerms(ctx context.Context, userID int64) error {
+	result, err := r.db.ExecContext(ctx,
+		`UPDATE users SET terms_agreed_at = ? WHERE id = ?`,
+		time.Now().UTC().Format(time.RFC3339), userID)
+	if err != nil {
+		return fmt.Errorf("agree terms: %w", err)
+	}
+	n, _ := result.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (r *Repository) SetUserPassword(ctx context.Context, userID int64, hash string) error {
@@ -420,147 +492,167 @@ func (r *Repository) ActiveSearches(ctx context.Context) ([]model.FlightSearch, 
 
 // ─── Snapshots & notifications ────────────────────────────────────────────────
 
-// GetPriceStats returns current, lowest, and highest prices for a search plus
-// one data point per UTC day for the past 30 days (last snapshot per day).
+// GetPriceStats returns price statistics including two 30-day time series:
+//   - ExactSeries: daily price for the exact requested dates
+//   - BestSeries:  daily cheapest combination found across the flex window
 func (r *Repository) GetPriceStats(ctx context.Context, searchID int64) (model.PriceStats, error) {
-	// ── Overview: current, min, max ──────────────────────────────────────────
-	overviewRow := r.db.QueryRowContext(ctx, `
-		SELECT
-			curr.total_price_cents,
-			curr.observed_at,
-			curr.currency,
-			agg.lo,
-			agg.hi
-		FROM (
-			SELECT total_price_cents, observed_at, currency
+	// ── Current exact & best prices (most recent sweep) ───────────────────────
+	// Fetch the most recent 'exact' snapshot and the most recent 'best' snapshot.
+	type latestRow struct {
+		priceCents  int
+		flightDate  string
+		returnDate  sql.NullString
+		observedAt  string
+		currency    string
+	}
+	getLatest := func(snapType string) (latestRow, error) {
+		var row latestRow
+		err := r.db.QueryRowContext(ctx, `
+			SELECT total_price_cents, flight_date, return_date, observed_at, currency
 			FROM price_snapshots
-			WHERE search_id = ?
-			ORDER BY observed_at DESC
-			LIMIT 1
-		) curr
-		JOIN (
-			SELECT MIN(total_price_cents) AS lo, MAX(total_price_cents) AS hi
-			FROM price_snapshots
-			WHERE search_id = ?
-		) agg ON 1=1
-	`, searchID, searchID)
+			WHERE search_id = ? AND snapshot_type = ?
+			ORDER BY observed_at DESC LIMIT 1
+		`, searchID, snapType).Scan(
+			&row.priceCents, &row.flightDate, &row.returnDate, &row.observedAt, &row.currency)
+		return row, err
+	}
 
-	var (
-		stats       model.PriceStats
-		observedStr string
-	)
-	err := overviewRow.Scan(
-		&stats.CurrentPriceCents,
-		&observedStr,
-		&stats.Currency,
-		&stats.LowestPriceCents,
-		&stats.HighestPriceCents,
-	)
-	if err == sql.ErrNoRows {
-		return model.PriceStats{HasData: false, DailySeries: []model.DailyPrice{}}, nil
+	exactRow, exactErr := getLatest("exact")
+	bestRow, bestErr := getLatest("best")
+
+	// Fallback to legacy snapshots (no snapshot_type) if neither typed snapshot exists.
+	if exactErr == sql.ErrNoRows && bestErr == sql.ErrNoRows {
+		var legacyRow latestRow
+		legacyErr := r.db.QueryRowContext(ctx, `
+			SELECT total_price_cents, flight_date, return_date, observed_at, currency
+			FROM price_snapshots WHERE search_id = ?
+			ORDER BY observed_at DESC LIMIT 1
+		`, searchID).Scan(
+			&legacyRow.priceCents, &legacyRow.flightDate, &legacyRow.returnDate,
+			&legacyRow.observedAt, &legacyRow.currency)
+		if legacyErr == sql.ErrNoRows {
+			return model.PriceStats{
+				HasData:     false,
+				ExactSeries: []model.DailyPrice{},
+				BestSeries:  []model.DailyPrice{},
+			}, nil
+		}
+		if legacyErr != nil {
+			return model.PriceStats{}, fmt.Errorf("price stats legacy: %w", legacyErr)
+		}
+		exactRow = legacyRow
+		bestRow = legacyRow
+		exactErr = nil
+		bestErr = nil
 	}
-	if err != nil {
-		return model.PriceStats{}, fmt.Errorf("price stats overview: %w", err)
+	if exactErr != nil && exactErr != sql.ErrNoRows {
+		return model.PriceStats{}, fmt.Errorf("price stats exact: %w", exactErr)
 	}
+	if bestErr != nil && bestErr != sql.ErrNoRows {
+		return model.PriceStats{}, fmt.Errorf("price stats best: %w", bestErr)
+	}
+
+	// Use exact if available, otherwise fall back to best (or vice versa).
+	if exactErr == sql.ErrNoRows {
+		exactRow = bestRow
+	}
+	if bestErr == sql.ErrNoRows {
+		bestRow = exactRow
+	}
+
+	retStr := func(ns sql.NullString) string {
+		if ns.Valid {
+			return ns.String
+		}
+		return ""
+	}
+
+	var stats model.PriceStats
+	var observedStr string
 	stats.HasData = true
+	stats.ExactPriceCents = exactRow.priceCents
+	stats.ExactDepartDate = exactRow.flightDate
+	stats.ExactReturnDate = retStr(exactRow.returnDate)
+	stats.BestPriceCents  = bestRow.priceCents
+	stats.BestDepartDate  = bestRow.flightDate
+	stats.BestReturnDate  = retStr(bestRow.returnDate)
+	stats.BestIsSameAsExact = (stats.BestDepartDate == stats.ExactDepartDate &&
+		stats.BestReturnDate == stats.ExactReturnDate)
+	stats.Currency = exactRow.currency
+	observedStr = exactRow.observedAt
+	if bestRow.observedAt > observedStr {
+		observedStr = bestRow.observedAt
+	}
 	stats.LastUpdated, _ = time.Parse(time.RFC3339, observedStr)
 
-	// ── Daily series: last price per UTC day, past 30 days ───────────────────
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT day, total_price_cents, currency
-		FROM (
-			SELECT
-				date(observed_at) AS day,
-				total_price_cents,
-				currency,
-				ROW_NUMBER() OVER (
-					PARTITION BY date(observed_at)
-					ORDER BY observed_at DESC
-				) AS rn
-			FROM price_snapshots
-			WHERE search_id = ?
-			  AND datetime(observed_at) >= datetime('now', '-30 days')
-		)
-		WHERE rn = 1
-		ORDER BY day ASC
-	`, searchID)
+	// Overall min/max across all snapshots.
+	r.db.QueryRowContext(ctx,
+		`SELECT MIN(total_price_cents), MAX(total_price_cents) FROM price_snapshots WHERE search_id = ?`,
+		searchID).Scan(&stats.LowestPriceCents, &stats.HighestPriceCents) //nolint:errcheck
+
+	// ── Helper: last snapshot per UTC day for a given snapshot_type ─────────
+	loadSeries := func(snapType string) ([]model.DailyPrice, error) {
+		rows, err := r.db.QueryContext(ctx, `
+			SELECT day, total_price_cents, currency
+			FROM (
+				SELECT date(observed_at) AS day, total_price_cents, currency,
+				       ROW_NUMBER() OVER (
+				           PARTITION BY date(observed_at)
+				           ORDER BY observed_at DESC
+				       ) AS rn
+				FROM price_snapshots
+				WHERE search_id = ?
+				  AND snapshot_type = ?
+				  AND datetime(observed_at) >= datetime('now', '-30 days')
+			) WHERE rn = 1
+			ORDER BY day ASC
+		`, searchID, snapType)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []model.DailyPrice
+		for rows.Next() {
+			var dp model.DailyPrice
+			if err := rows.Scan(&dp.Date, &dp.PriceCents, &dp.Currency); err != nil {
+				return nil, err
+			}
+			out = append(out, dp)
+		}
+		return out, rows.Err()
+	}
+
+	exactSeries, err := loadSeries("exact")
 	if err != nil {
-		return model.PriceStats{}, fmt.Errorf("price stats series: %w", err)
+		return model.PriceStats{}, fmt.Errorf("exact series: %w", err)
 	}
-	defer rows.Close()
-
-	stats.DailySeries = []model.DailyPrice{}
-	for rows.Next() {
-		var dp model.DailyPrice
-		if err := rows.Scan(&dp.Date, &dp.PriceCents, &dp.Currency); err != nil {
-			return model.PriceStats{}, fmt.Errorf("scan daily price: %w", err)
-		}
-		stats.DailySeries = append(stats.DailySeries, dp)
-	}
-	if err := rows.Err(); err != nil {
-		return model.PriceStats{}, err
-	}
-
-	// ── Window prices: per-flight-date prices from the most recent sweep ───────
-	// Groups snapshots by flight_date from the single most recent observed_at day
-	// that has per-date data.  Empty for non-flex searches or pre-feature data.
-	wrows, err := r.db.QueryContext(ctx, `
-		SELECT flight_date, total_price_cents, currency
-		FROM (
-			SELECT
-				flight_date,
-				total_price_cents,
-				currency,
-				ROW_NUMBER() OVER (
-					PARTITION BY flight_date
-					ORDER BY observed_at DESC
-				) AS rn
-			FROM price_snapshots
-			WHERE search_id = ?
-			  AND flight_date != ''
-			  AND date(observed_at) = (
-				  SELECT date(MAX(observed_at))
-				  FROM price_snapshots
-				  WHERE search_id = ? AND flight_date != ''
-			  )
-		)
-		WHERE rn = 1
-		ORDER BY flight_date ASC
-	`, searchID, searchID)
+	bestSeries, err := loadSeries("best")
 	if err != nil {
-		return model.PriceStats{}, fmt.Errorf("price stats window: %w", err)
-	}
-	defer wrows.Close()
-
-	stats.WindowPrices = []model.WindowPrice{}
-	var windowMinCents int
-	var windowPricesRaw []model.WindowPrice
-	for wrows.Next() {
-		var wp model.WindowPrice
-		if err := wrows.Scan(&wp.FlightDate, &wp.PriceCents, &wp.Currency); err != nil {
-			return model.PriceStats{}, fmt.Errorf("scan window price: %w", err)
-		}
-		windowPricesRaw = append(windowPricesRaw, wp)
-		if windowMinCents == 0 || wp.PriceCents < windowMinCents {
-			windowMinCents = wp.PriceCents
-		}
+		return model.PriceStats{}, fmt.Errorf("best series: %w", err)
 	}
 
-	// Annotate: mark which is exact date and which is the lowest.
-	if len(windowPricesRaw) > 1 { // Only show window when there are multiple dates.
-		// The "exact" date needs the search's departure date — fetch it.
-		var exactDate string
-		r.db.QueryRowContext(ctx,
-			`SELECT departure_date FROM flight_searches WHERE id = ?`, searchID,
-		).Scan(&exactDate) // best-effort; empty string if no row
-
-		for i := range windowPricesRaw {
-			wp := &windowPricesRaw[i]
-			wp.IsExactDate = (wp.FlightDate == exactDate)
-			wp.IsLowestInWindow = (wp.PriceCents == windowMinCents)
-			stats.WindowPrices = append(stats.WindowPrices, *wp)
+	// For legacy snapshots without a type, fall back to a single combined series.
+	if len(exactSeries) == 0 && len(bestSeries) == 0 {
+		legacy, err := loadSeries("") // snapshot_type = '' (legacy)
+		if err != nil {
+			return model.PriceStats{}, fmt.Errorf("legacy series: %w", err)
 		}
+		exactSeries = legacy
+		bestSeries = legacy
+	} else if len(exactSeries) == 0 {
+		exactSeries = bestSeries
+	} else if len(bestSeries) == 0 {
+		bestSeries = exactSeries
 	}
+
+	if exactSeries == nil {
+		exactSeries = []model.DailyPrice{}
+	}
+	if bestSeries == nil {
+		bestSeries = []model.DailyPrice{}
+	}
+	stats.ExactSeries = exactSeries
+	stats.BestSeries  = bestSeries
 
 	return stats, nil
 }
@@ -572,18 +664,19 @@ func (r *Repository) RecordSnapshot(ctx context.Context, snapshot model.PriceSna
 	}
 	_, err = r.db.ExecContext(ctx,
 		`INSERT INTO price_snapshots
-		 (search_id, currency, total_price_cents, observed_at, provider, deeplink, raw_payload, flight_date)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		 (search_id, currency, total_price_cents, observed_at, provider, deeplink,
+		  raw_payload, flight_date, return_date, snapshot_type)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		snapshot.SearchID, snapshot.Currency, snapshot.TotalPriceCents,
 		snapshot.ObservedAt.Format(time.RFC3339), snapshot.Provider, snapshot.DeepLink,
-		string(payload), snapshot.FlightDate,
+		string(payload), snapshot.FlightDate, snapshot.ReturnDate, snapshot.SnapshotType,
 	)
 	return err
 }
 
 func (r *Repository) BestSnapshot(ctx context.Context, searchID int64) (*model.PriceSnapshot, error) {
 	row := r.db.QueryRowContext(ctx,
-		`SELECT id, search_id, currency, total_price_cents, observed_at, provider, deeplink, raw_payload, flight_date
+		`SELECT id, search_id, currency, total_price_cents, observed_at, provider, deeplink, raw_payload, flight_date, return_date
 		 FROM price_snapshots WHERE search_id = ? ORDER BY total_price_cents ASC, observed_at DESC LIMIT 1`,
 		searchID)
 	s, err := scanSnapshot(row)
@@ -598,7 +691,7 @@ func (r *Repository) BestSnapshot(ctx context.Context, searchID int64) (*model.P
 
 func (r *Repository) ListSnapshots(ctx context.Context, searchID int64) ([]model.PriceSnapshot, error) {
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT id, search_id, currency, total_price_cents, observed_at, provider, deeplink, raw_payload, flight_date
+		`SELECT id, search_id, currency, total_price_cents, observed_at, provider, deeplink, raw_payload, flight_date, return_date
 		 FROM price_snapshots WHERE search_id = ? ORDER BY observed_at DESC`,
 		searchID)
 	if err != nil {
@@ -648,14 +741,19 @@ func scanUser(s userScanner) (model.User, error) {
 	var u model.User
 	var sms, email, isAdmin int
 	var createdAt string
+	var termsAgreedAt sql.NullString
 	if err := s.Scan(&u.ID, &u.Username, &u.Name, &u.Email, &u.Phone, &u.Timezone,
-		&sms, &email, &isAdmin, &u.PasswordHash, &createdAt); err != nil {
+		&sms, &email, &isAdmin, &u.PasswordHash, &createdAt, &termsAgreedAt); err != nil {
 		return model.User{}, fmt.Errorf("scan user: %w", err)
 	}
 	u.SMSEnabled = sms == 1
 	u.EmailEnabled = email == 1
 	u.IsAdmin = isAdmin == 1
 	u.CreatedAt, _ = time.Parse(time.RFC3339, createdAt)
+	if termsAgreedAt.Valid {
+		t, _ := time.Parse(time.RFC3339, termsAgreedAt.String)
+		u.TermsAgreedAt = &t
+	}
 	return u, nil
 }
 
@@ -696,12 +794,18 @@ func scanSearch(s searchScanner) (model.FlightSearch, error) {
 func scanSnapshot(s snapshotScanner) (model.PriceSnapshot, error) {
 	var snap model.PriceSnapshot
 	var observedAt, rawPayload string
+	var retDate sql.NullString
 	if err := s.Scan(&snap.ID, &snap.SearchID, &snap.Currency, &snap.TotalPriceCents,
-		&observedAt, &snap.Provider, &snap.DeepLink, &rawPayload, &snap.FlightDate); err != nil {
+		&observedAt, &snap.Provider, &snap.DeepLink, &rawPayload,
+		&snap.FlightDate, &retDate, &snap.SnapshotType); err != nil {
 		return model.PriceSnapshot{}, fmt.Errorf("scan snapshot: %w", err)
 	}
 	snap.ObservedAt, _ = time.Parse(time.RFC3339, observedAt)
 	_ = json.Unmarshal([]byte(rawPayload), &snap.RawPayload)
+	if retDate.Valid {
+		s := retDate.String
+		snap.ReturnDate = &s
+	}
 	return snap, nil
 }
 

@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
-import { FlightSearch, PriceSnapshot, PriceStats, RunResult } from '../models/models';
+import { AdminStatus, FlightSearch, PriceSnapshot, PriceStats, RunResult } from '../models/models';
 import { environment } from '../../../environments/environment';
 
 @Injectable({ providedIn: 'root' })
@@ -42,5 +42,13 @@ export class SearchService {
 
   getPriceStats(id: number): Observable<PriceStats> {
     return this.http.get<PriceStats>(`${this.base}/searches/${id}/price-stats`);
+  }
+
+  getAdminStatus(): Observable<AdminStatus> {
+    return this.http.get<AdminStatus>(`${this.base}/admin/status`);
+  }
+
+  triggerScan(): Observable<{ status: string }> {
+    return this.http.post<{ status: string }>(`${this.base}/admin/scan`, {});
   }
 }

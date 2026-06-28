@@ -6,5 +6,11 @@ import { AuthService } from '../services/auth.service';
 export const loginGuard: CanActivateFn = () => {
   const auth   = inject(AuthService);
   const router = inject(Router);
-  return auth.isLoggedIn() ? router.createUrlTree(['/dashboard']) : true;
+  const user   = auth.currentUser();
+
+  if (!user) return true; // not logged in — show the login page
+
+  // Admins bypass T&C; everyone else must agree before reaching the dashboard.
+  const termsOk = user.isAdmin || !!user.termsAgreedAt;
+  return router.createUrlTree(termsOk ? ['/dashboard'] : ['/agree-terms']);
 };

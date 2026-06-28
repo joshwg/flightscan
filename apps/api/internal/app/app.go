@@ -57,7 +57,7 @@ func New(cfg config.Config) (*App, error) {
 		notify.NewSMSSender(cfg.ClickSendSender),
 	)
 	service := search.NewService(repository, notifier, provider)
-	router := httpapi.NewRouter(repository, service)
+	router := httpapi.NewRouter(repository, service, cfg)
 
 	server := &http.Server{
 		Addr:              cfg.HTTPAddress,
