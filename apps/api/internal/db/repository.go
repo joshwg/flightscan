@@ -504,16 +504,31 @@ func (r *Repository) GetPriceStats(ctx context.Context, searchID int64) (model.P
 		returnDate  sql.NullString
 		observedAt  string
 		currency    string
+		rawPayload  string
+	}
+	// airlineFromPayload extracts the "airline"/"airlineName" keys that some
+	// providers (currently Duffel) store in raw_payload. Returns "" when absent.
+	airlineFromPayload := func(rawPayload string) (code, name string) {
+		if rawPayload == "" {
+			return "", ""
+		}
+		var parsed map[string]any
+		if err := json.Unmarshal([]byte(rawPayload), &parsed); err != nil {
+			return "", ""
+		}
+		code, _ = parsed["airline"].(string)
+		name, _ = parsed["airlineName"].(string)
+		return code, name
 	}
 	getLatest := func(snapType string) (latestRow, error) {
 		var row latestRow
 		err := r.db.QueryRowContext(ctx, `
-			SELECT total_price_cents, flight_date, return_date, observed_at, currency
+			SELECT total_price_cents, flight_date, return_date, observed_at, currency, raw_payload
 			FROM price_snapshots
 			WHERE search_id = ? AND snapshot_type = ?
 			ORDER BY observed_at DESC LIMIT 1
 		`, searchID, snapType).Scan(
-			&row.priceCents, &row.flightDate, &row.returnDate, &row.observedAt, &row.currency)
+			&row.priceCents, &row.flightDate, &row.returnDate, &row.observedAt, &row.currency, &row.rawPayload)
 		return row, err
 	}
 
@@ -524,12 +539,12 @@ func (r *Repository) GetPriceStats(ctx context.Context, searchID int64) (model.P
 	if exactErr == sql.ErrNoRows && bestErr == sql.ErrNoRows {
 		var legacyRow latestRow
 		legacyErr := r.db.QueryRowContext(ctx, `
-			SELECT total_price_cents, flight_date, return_date, observed_at, currency
+			SELECT total_price_cents, flight_date, return_date, observed_at, currency, raw_payload
 			FROM price_snapshots WHERE search_id = ?
 			ORDER BY observed_at DESC LIMIT 1
 		`, searchID).Scan(
 			&legacyRow.priceCents, &legacyRow.flightDate, &legacyRow.returnDate,
-			&legacyRow.observedAt, &legacyRow.currency)
+			&legacyRow.observedAt, &legacyRow.currency, &legacyRow.rawPayload)
 		if legacyErr == sql.ErrNoRows {
 			return model.PriceStats{
 				HasData:     false,
@@ -573,11 +588,13 @@ func (r *Repository) GetPriceStats(ctx context.Context, searchID int64) (model.P
 	stats.ExactPriceCents = exactRow.priceCents
 	stats.ExactDepartDate = exactRow.flightDate
 	stats.ExactReturnDate = retStr(exactRow.returnDate)
+	stats.ExactAirline, stats.ExactAirlineName = airlineFromPayload(exactRow.rawPayload)
 	stats.BestPriceCents  = bestRow.priceCents
 	stats.BestDepartDate  = bestRow.flightDate
 	stats.BestReturnDate  = retStr(bestRow.returnDate)
 	stats.BestIsSameAsExact = (stats.BestDepartDate == stats.ExactDepartDate &&
 		stats.BestReturnDate == stats.ExactReturnDate)
+	stats.BestAirline, stats.BestAirlineName = airlineFromPayload(bestRow.rawPayload)
 	stats.Currency = exactRow.currency
 	observedStr = exactRow.observedAt
 	if bestRow.observedAt > observedStr {

@@ -63,6 +63,9 @@ export interface PriceStats {
   exactPriceCents: number;
   exactDepartDate: string;   // yyyy-MM-dd
   exactReturnDate: string;   // yyyy-MM-dd or '' for one-way
+  /** Airline the exact-dates fare is for, when the provider reports one (Duffel only). */
+  exactAirline: string;      // IATA code, e.g. "UA" — '' when unknown
+  exactAirlineName: string;  // e.g. "United Airlines" — '' when unknown
 
   /** Cheapest (departure, return) combination found in the flex window. */
   bestPriceCents: number;
@@ -70,6 +73,8 @@ export interface PriceStats {
   bestReturnDate: string;
   /** True when the cheapest combo is the exact requested dates. */
   bestIsSameAsExact: boolean;
+  bestAirline: string;
+  bestAirlineName: string;
 
   /** 30-day daily price for the exact requested dates (blue solid line). */
   exactSeries: DailyPrice[];

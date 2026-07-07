@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FlightScan — start API (port 5050) + Angular dev server (port 4200)
+# FlightScan — start API (port 5050) + Angular dev server (port 6002)
 # Both run in detached tmux sessions so they survive the calling shell.
 #
 # Usage:    bash run.sh
@@ -115,13 +115,13 @@ if [ -n "$LOGGED_PROVIDER" ]; then
 fi
 
 # ─── Angular dev server ────────────────────────────────────────────────────────
-echo "Starting web dev server on :4200 …"
+echo "Starting web dev server on :6002 …"
 tmux new-session -d -s fs-web -c "$WEB_DIR" \
-  "npm start -- --port 4200 2>&1 | tee '$LOG_DIR/web.log'"
+  "npm start -- --port 6002 2>&1 | tee '$LOG_DIR/web.log'"
 echo "  tmux session: fs-web  |  log: $LOG_DIR/web.log"
 
 for i in $(seq 1 24); do
-  if curl -sf http://localhost:4200 >/dev/null 2>&1; then
+  if curl -sf http://localhost:6002 >/dev/null 2>&1; then
     echo "  ✓ Web ready"
     break
   fi
@@ -139,7 +139,7 @@ echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo "  FlightScan is running"
 echo ""
-echo "  Web      → http://localhost:4200"
+echo "  Web      → http://localhost:6002"
 echo "  API      → http://localhost:5050"
 echo "  Provider → $PROVIDER"
 echo ""

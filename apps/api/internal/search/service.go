@@ -11,6 +11,7 @@ import (
 
 	"flightscan/apps/api/internal/db"
 	"flightscan/apps/api/internal/model"
+	"flightscan/apps/api/internal/money"
 	"flightscan/apps/api/internal/notify"
 )
 
@@ -269,9 +270,9 @@ func (s *Service) RunSearch(ctx context.Context, searchID int64) (RunResult, err
 		SearchID:        searchID,
 		CurrentSnapshot: bestSnap,
 		BestSnapshot:    previousBest,
-		Summary: fmt.Sprintf("Observed %s %s → %s at $%.2f",
+		Summary: fmt.Sprintf("Observed %s %s → %s at %s",
 			searchItem.CabinClass, searchItem.OriginAirport,
-			searchItem.DestinationAirport, float64(sp.Best.TotalPriceCents)/100),
+			searchItem.DestinationAirport, money.FormatCents(sp.Best.TotalPriceCents)),
 	}
 
 	if previousBest == nil || sp.Best.TotalPriceCents < previousBest.TotalPriceCents {
@@ -410,12 +411,12 @@ func priceToSnapshot(searchID int64, p PriceResult, snapshotType string) model.P
 func buildImprovementSummary(fs model.FlightSearch, snapshot model.PriceSnapshot, previousBest *model.PriceSnapshot) string {
 	cabin := strings.ToTitle(fs.CabinClass[:1]) + fs.CabinClass[1:]
 	parts := []string{
-		fmt.Sprintf("%s %s → %s now $%.2f",
+		fmt.Sprintf("%s %s → %s now %s",
 			cabin, fs.OriginAirport, fs.DestinationAirport,
-			float64(snapshot.TotalPriceCents)/100),
+			money.FormatCents(snapshot.TotalPriceCents)),
 	}
 	if previousBest != nil {
-		parts = append(parts, fmt.Sprintf("was $%.2f", float64(previousBest.TotalPriceCents)/100))
+		parts = append(parts, fmt.Sprintf("was %s", money.FormatCents(previousBest.TotalPriceCents)))
 	}
 	parts = append(parts, snapshot.DeepLink)
 	return strings.Join(parts, " | ")

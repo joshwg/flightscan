@@ -9,7 +9,7 @@ FlightScan is a small-scale flight price tracker built for a limited user base.
 - **Angular 18** web app (Angular Material UI) for admin and end-user management
 - Expo Android app shell for mobile access
 - SMS delivery through ClickSend
-- Email delivery through a Google account using app-password SMTP
+- Email delivery through a Resend.com account using an API key
 
 ## Monorepo layout
 
@@ -67,10 +67,10 @@ The backend is fully scaffolded and validated. Search execution returns mock far
 wsl -- bash -lc "cd /mnt/c/Users/josh/Docs/lab/flightscan/apps/api && go run ."
 ```
 
-**Web** (Angular dev server with proxy to :5050):
+**Web** (Angular dev server on port 6002, proxies API calls to :5050):
 
 ```bash
-wsl -- bash -lc "cd /mnt/c/Users/josh/Docs/lab/flightscan/apps/web && npm install && npm start"
+wsl -- bash -lc "cd /mnt/c/Users/josh/Docs/lab/flightscan/apps/web && npm install && npm start -- --port 6002"
 ```
 
 **Mobile:**

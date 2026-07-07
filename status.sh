@@ -69,17 +69,17 @@ else
 fi
 
 # ── Web ───────────────────────────────────────────────────────────────────────
-echo -e "\n${CYAN}Web${RESET}  http://localhost:4200"
+echo -e "\n${CYAN}Web${RESET}  http://localhost:6002"
 
-HTTP_CODE=$(curl -so /dev/null -w "%{http_code}" http://localhost:4200 2>/dev/null)
+HTTP_CODE=$(curl -so /dev/null -w "%{http_code}" http://localhost:6002 2>/dev/null)
 if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "304" ]; then
   ok "Running  [HTTP $HTTP_CODE]"
-  WEB_PID=$(ss -tlnp 2>/dev/null | awk '/4200/{match($0,/pid=([0-9]+)/,a); if(a[1]) print a[1]; exit}')
+  WEB_PID=$(ss -tlnp 2>/dev/null | awk '/6002/{match($0,/pid=([0-9]+)/,a); if(a[1]) print a[1]; exit}')
   if [ -n "$WEB_PID" ]; then
     info "  PID $WEB_PID  |  log: $HOME/.local/share/flightscan/web.log"
   fi
 else
-  fail "Not running  (HTTP $HTTP_CODE on :4200)"
+  fail "Not running  (HTTP $HTTP_CODE on :6002)"
   if tmux has-session -t fs-web 2>/dev/null; then
     info "  tmux session fs-web exists but may still be compiling"
     info "  last log: $(tail -2 $HOME/.local/share/flightscan/web.log 2>/dev/null | head -1 || echo 'no log')"

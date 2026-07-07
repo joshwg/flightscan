@@ -48,7 +48,7 @@ func newHarness(t *testing.T) *harness {
 	repo := db.NewRepository(database)
 	notifier := notify.NewMultiplexer()
 	svc := search.NewService(repo, notifier, search.NewMockProvider())
-	handler := httpapi.NewRouter(repo, svc, config.Config{DailySearchHour: 8})
+	handler := httpapi.NewRouter(repo, svc, notifier, config.Config{DailySearchHour: 8})
 
 	// Seed one admin user so we can test authenticated routes.
 	hash, err := auth.HashPassword("adminpass")

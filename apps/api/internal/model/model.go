@@ -190,9 +190,13 @@ type PriceStats struct {
 	HighestPriceCents int       `json:"highestPriceCents"`
 
 	// Exact dates — price for the originally requested departure/return dates.
-	ExactPriceCents int    `json:"exactPriceCents"`
-	ExactDepartDate string `json:"exactDepartDate"` // yyyy-MM-dd
-	ExactReturnDate string `json:"exactReturnDate"` // yyyy-MM-dd or "" for one-way
+	ExactPriceCents  int    `json:"exactPriceCents"`
+	ExactDepartDate  string `json:"exactDepartDate"` // yyyy-MM-dd
+	ExactReturnDate  string `json:"exactReturnDate"` // yyyy-MM-dd or "" for one-way
+	// ExactAirline/ExactAirlineName are populated when the provider reports which
+	// airline the fare is for (currently Duffel only); empty when unknown.
+	ExactAirline     string `json:"exactAirline"`
+	ExactAirlineName string `json:"exactAirlineName"`
 
 	// Best in window — the cheapest (departure, return) combination found.
 	// Equal to the exact dates when no cheaper combination exists.
@@ -200,6 +204,8 @@ type PriceStats struct {
 	BestDepartDate    string `json:"bestDepartDate"`
 	BestReturnDate    string `json:"bestReturnDate"`
 	BestIsSameAsExact bool   `json:"bestIsSameAsExact"`
+	BestAirline       string `json:"bestAirline"`
+	BestAirlineName   string `json:"bestAirlineName"`
 
 	// 30-day time series — one data point per UTC calendar day.
 	// ExactSeries tracks the price for the exact requested dates over time.

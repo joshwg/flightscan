@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,30 +9,64 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"flightscan/apps/api/internal/auth"
 	"flightscan/apps/api/internal/config"
 	"flightscan/apps/api/internal/db"
 	"flightscan/apps/api/internal/model"
+	"flightscan/apps/api/internal/notify"
 	"flightscan/apps/api/internal/search"
 )
 
 type Router struct {
-	repo    *db.Repository
-	service *search.Service
-	cfg     config.Config
-	mux     *http.ServeMux
+	repo     *db.Repository
+	service  *search.Service
+	notifier *notify.Multiplexer
+	cfg      config.Config
+	mux      *http.ServeMux
 }
 
-func NewRouter(repo *db.Repository, service *search.Service, cfg config.Config) http.Handler {
+func NewRouter(repo *db.Repository, service *search.Service, notifier *notify.Multiplexer, cfg config.Config) http.Handler {
 	r := &Router{
-		repo:    repo,
-		service: service,
-		cfg:     cfg,
-		mux:     http.NewServeMux(),
+		repo:     repo,
+		service:  service,
+		notifier: notifier,
+		cfg:      cfg,
+		mux:      http.NewServeMux(),
 	}
 	r.routes()
 	return withJSONLogging(r.mux)
+}
+
+// sendWelcomeEmailAsync fires the welcome-email notification (new account creation)
+// in the background so the request isn't held up by an outbound email call.
+func (r *Router) sendWelcomeEmailAsync(user model.User) {
+	if user.Email == "" {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		for _, err := range r.notifier.NotifyWelcome(ctx, user) {
+			log.Printf("welcome email: %v", err)
+		}
+	}()
+}
+
+// sendEmailChangedAsync notifies the new address that it's now linked to the account
+// and alerts the old address in case the change wasn't made by the account owner.
+func (r *Router) sendEmailChangedAsync(user model.User, oldEmail string) {
+	if user.Email == "" && oldEmail == "" {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		for _, err := range r.notifier.NotifyEmailChanged(ctx, user, oldEmail) {
+			log.Printf("email-changed notice: %v", err)
+		}
+	}()
 }
 
 func (r *Router) routes() {
@@ -169,6 +204,7 @@ func (r *Router) handleCreateUser(w http.ResponseWriter, req *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	r.sendWelcomeEmailAsync(user)
 	writeJSON(w, http.StatusCreated, user)
 }
 
@@ -202,6 +238,12 @@ func (r *Router) handleUpdateUser(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	existing, err := r.repo.GetUser(req.Context(), targetID)
+	if err != nil {
+		writeNotFoundOrInternal(w, err)
+		return
+	}
+
 	var input model.User
 	if err := json.NewDecoder(req.Body).Decode(&input); err != nil {
 		writeError(w, http.StatusBadRequest, err)
@@ -210,11 +252,6 @@ func (r *Router) handleUpdateUser(w http.ResponseWriter, req *http.Request) {
 
 	// Non-admins editing themselves: preserve their existing username and isAdmin.
 	if !caller.IsAdmin {
-		existing, err := r.repo.GetUser(req.Context(), targetID)
-		if err != nil {
-			writeNotFoundOrInternal(w, err)
-			return
-		}
 		input.Username = existing.Username // username is immutable by non-admins
 		input.IsAdmin = existing.IsAdmin   // non-admins cannot promote themselves
 	}
@@ -234,6 +271,9 @@ func (r *Router) handleUpdateUser(w http.ResponseWriter, req *http.Request) {
 	if err != nil {
 		writeNotFoundOrInternal(w, err)
 		return
+	}
+	if !strings.EqualFold(user.Email, existing.Email) {
+		r.sendEmailChangedAsync(user, existing.Email)
 	}
 	writeJSON(w, http.StatusOK, user)
 }

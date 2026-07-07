@@ -13,6 +13,8 @@
 **/ios/
 
 # ── Go ────────────────────────────────────────────────────────────────────────
+# Build output
+bin/
 # Local dev databases (prod DB lives on Railway volume)
 *.db
 *.db-shm
@@ -37,6 +39,14 @@ Thumbs.db
 .idea/
 # Personal editor settings (.vscode/extensions.json is fine to commit)
 .vscode/settings.json
+
+# ── Microsoft Office temp files ───────────────────────────────────────────────
+~$*.doc
+~$*.docx
+~$*.xls
+~$*.xlsx
+~$*.ppt
+~$*.pptx
 
 # ── Test / coverage outputs ───────────────────────────────────────────────────
 coverage/

@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, OnInit, inject, computed, signal } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnInit, OnChanges, SimpleChanges, inject, computed, signal } from '@angular/core';
 import { MatMenuModule } from '@angular/material/menu';
 
 import { FlightSearch, PriceStats, DailyPrice } from '../../../core/models/models';
@@ -121,6 +121,9 @@ function buildSparkline(series: DailyPrice[], minP: number, maxP: number): Spark
                   @if (stats!.exactReturnDate) { → {{ fmtShortDate(stats!.exactReturnDate) }} }
                 </p>
               }
+              @if (stats!.exactAirlineName) {
+                <p class="text-xs text-gray-500" [title]="stats!.exactAirline">{{ stats!.exactAirlineName }}</p>
+              }
             </div>
 
             <!-- Best in window (only when different) -->
@@ -137,6 +140,9 @@ function buildSparkline(series: DailyPrice[], minP: number, maxP: number): Spark
                   {{ fmtShortDate(stats!.bestDepartDate) }}
                   @if (stats!.bestReturnDate) { → {{ fmtShortDate(stats!.bestReturnDate) }} }
                 </p>
+                @if (stats!.bestAirlineName) {
+                  <p class="text-xs text-amber-600" [title]="stats!.bestAirline">{{ stats!.bestAirlineName }}</p>
+                }
               </div>
             }
 
@@ -269,7 +275,7 @@ function buildSparkline(series: DailyPrice[], minP: number, maxP: number): Spark
     </div>
   `,
 })
-export class SearchCardComponent implements OnInit {
+export class SearchCardComponent implements OnInit, OnChanges {
   @Input() search!: FlightSearch;
   @Input() loading = false;
 
@@ -294,6 +300,17 @@ export class SearchCardComponent implements OnInit {
   statsLoading = signal(true);
 
   ngOnInit(): void { this.loadStats(); }
+
+  // The parent reloads the whole search list (with fresh object references) once
+  // a run completes — including runs that take much longer than the optimistic
+  // setTimeout in onRun() below. Re-fetch stats whenever a new `search` object
+  // comes in so the card actually reflects prices once they land, instead of
+  // only checking once at a fixed 2.5s delay.
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['search'] && !changes['search'].firstChange) {
+      this.loadStats();
+    }
+  }
 
   loadStats(): void {
     if (!this.search?.id) return; // guard: card may be destroyed when setTimeout fires
