@@ -92,6 +92,16 @@ func Migrate(ctx context.Context, database *sql.DB) error {
 			improved       INTEGER NOT NULL DEFAULT 0,
 			errors         INTEGER NOT NULL DEFAULT 0
 		)`,
+		// Audit event log — manual scans, nightly scans, search creation, …
+		`CREATE TABLE IF NOT EXISTS event_log (
+			id          INTEGER PRIMARY KEY AUTOINCREMENT,
+			occurred_at TEXT NOT NULL,
+			event_type  TEXT NOT NULL,
+			user_id     INTEGER NOT NULL DEFAULT 0,
+			username    TEXT NOT NULL DEFAULT '',
+			search_id   INTEGER NOT NULL DEFAULT 0,
+			detail      TEXT NOT NULL DEFAULT ''
+		)`,
 		// Reference data — populated by scripts/seed-reference-data.sh
 		`CREATE TABLE IF NOT EXISTS ref_airlines (
 			iata    TEXT PRIMARY KEY,

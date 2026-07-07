@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -50,6 +51,66 @@ func (r *Repository) LastSweep(ctx context.Context) (*model.SweepRecord, error) 
 	}
 	s.RanAt, _ = time.Parse(time.RFC3339, ranAt)
 	return &s, nil
+}
+
+// ─── Event log ────────────────────────────────────────────────────────────────
+
+// LogEvent appends one row to the audit event log and mirrors it to the
+// server log. Event-log failures are logged but never returned — an audit
+// write must not fail the action it describes.
+func (r *Repository) LogEvent(ctx context.Context, e model.Event) {
+	if e.OccurredAt.IsZero() {
+		e.OccurredAt = time.Now().UTC()
+	}
+	log.Printf("event: %s user=%s(%d) search=%d — %s",
+		e.EventType, e.Username, e.UserID, e.SearchID, e.Detail)
+	_, err := r.db.ExecContext(ctx,
+		`INSERT INTO event_log (occurred_at, event_type, user_id, username, search_id, detail)
+		 VALUES (?, ?, ?, ?, ?, ?)`,
+		e.OccurredAt.Format(time.RFC3339), e.EventType, e.UserID, e.Username, e.SearchID, e.Detail)
+	if err != nil {
+		log.Printf("event log write failed (%s): %v", e.EventType, err)
+	}
+}
+
+// PurgeOldEvents deletes events older than maxAge and returns how many were
+// removed. Timestamps are stored as UTC RFC3339 strings, which compare
+// correctly as text.
+func (r *Repository) PurgeOldEvents(ctx context.Context, maxAge time.Duration) (int64, error) {
+	cutoff := time.Now().UTC().Add(-maxAge).Format(time.RFC3339)
+	result, err := r.db.ExecContext(ctx,
+		`DELETE FROM event_log WHERE occurred_at < ?`, cutoff)
+	if err != nil {
+		return 0, fmt.Errorf("purge events: %w", err)
+	}
+	n, _ := result.RowsAffected()
+	return n, nil
+}
+
+// ListEvents returns the most recent events, newest first.
+func (r *Repository) ListEvents(ctx context.Context, limit int) ([]model.Event, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT id, occurred_at, event_type, user_id, username, search_id, detail
+		 FROM event_log ORDER BY id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("query events: %w", err)
+	}
+	defer rows.Close()
+
+	events := []model.Event{}
+	for rows.Next() {
+		var e model.Event
+		var occurredAt string
+		if err := rows.Scan(&e.ID, &occurredAt, &e.EventType, &e.UserID, &e.Username, &e.SearchID, &e.Detail); err != nil {
+			return nil, fmt.Errorf("scan event: %w", err)
+		}
+		e.OccurredAt, _ = time.Parse(time.RFC3339, occurredAt)
+		events = append(events, e)
+	}
+	return events, rows.Err()
 }
 
 // ─── Health ───────────────────────────────────────────────────────────────────

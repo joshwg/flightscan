@@ -36,6 +36,7 @@ type SearchKey struct {
 	Origin            string
 	Destination       string
 	CabinClass        string
+	FareSubtype       string
 	TripType          string
 	DirectOnly        bool
 	DepartureDate     string // yyyy-MM-dd
@@ -44,6 +45,15 @@ type SearchKey struct {
 	ReturnFlexDays    int
 	IncludeAirlines   string // sorted, pipe-separated
 	ExcludeAirlines   string // sorted, pipe-separated
+}
+
+// fareSubtypeKey normalises "" to "any" so legacy rows (created before the
+// fare_subtype column existed) share a dedup group with explicit-any searches.
+func fareSubtypeKey(s string) string {
+	if s == "" {
+		return "any"
+	}
+	return s
 }
 
 func keyFor(s model.FlightSearch) SearchKey {
@@ -62,6 +72,7 @@ func keyFor(s model.FlightSearch) SearchKey {
 		Origin:            s.OriginAirport,
 		Destination:       s.DestinationAirport,
 		CabinClass:        s.CabinClass,
+		FareSubtype:       fareSubtypeKey(s.FareSubtype),
 		TripType:          s.TripType,
 		DirectOnly:        s.DirectOnly,
 		DepartureDate:     s.DepartureDate.Format("2006-01-02"),
@@ -354,7 +365,21 @@ func (s *Service) RunDailySweep(ctx context.Context) (SweepResult, error) {
 	}
 
 	log.Printf("daily sweep done: %d improved, %d errors", result.Improved, result.Errors)
+
+	// Event-log retention: drop audit events older than one year. Piggybacks
+	// on the sweep so it runs at least daily without its own scheduler.
+	if n, err := s.repo.PurgeOldEvents(ctx, 365*24*time.Hour); err != nil {
+		log.Printf("daily sweep: purge old events: %v", err)
+	} else if n > 0 {
+		log.Printf("daily sweep: purged %d event-log entries older than one year", n)
+	}
+
 	return result, nil
+}
+
+// LogEvent appends to the audit event log; see db.Repository.LogEvent.
+func (s *Service) LogEvent(ctx context.Context, e model.Event) {
+	s.repo.LogEvent(ctx, e)
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

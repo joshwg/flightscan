@@ -103,6 +103,7 @@ func (r *Router) routes() {
 	// Admin
 	r.mux.Handle("GET /api/admin/status",  r.admin(r.handleAdminStatus))
 	r.mux.Handle("POST /api/admin/scan",   r.admin(r.handleAdminScan))
+	r.mux.Handle("GET /api/admin/events",  r.admin(r.handleAdminEvents))
 }
 
 // ─── Health ───────────────────────────────────────────────────────────────────
@@ -331,6 +332,15 @@ func (r *Router) handleCreateSearch(w http.ResponseWriter, req *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	caller, _ := userFromContext(req.Context())
+	r.repo.LogEvent(req.Context(), model.Event{
+		EventType: model.EventSearchCreated,
+		UserID:    caller.ID,
+		Username:  caller.Username,
+		SearchID:  s.ID,
+		Detail: fmt.Sprintf("added flight %s→%s (%s) %q for user %d",
+			s.OriginAirport, s.DestinationAirport, s.TripType, s.Title, s.UserID),
+	})
 	writeJSON(w, http.StatusCreated, s)
 }
 

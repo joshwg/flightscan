@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"context"
 	"log"
 	"net/http"
+	"strconv"
 	"time"
 
 	"flightscan/apps/api/internal/model"
@@ -29,13 +31,36 @@ func (r *Router) handleAdminStatus(w http.ResponseWriter, req *http.Request) {
 
 // POST /api/admin/scan — trigger a manual sweep immediately.
 func (r *Router) handleAdminScan(w http.ResponseWriter, req *http.Request) {
+	caller, _ := userFromContext(req.Context())
+	r.repo.LogEvent(req.Context(), model.Event{
+		EventType: model.EventManualScan,
+		UserID:    caller.ID,
+		Username:  caller.Username,
+		Detail:    "admin triggered a manual scan",
+	})
+
 	go func() {
-		result, err := r.service.RunDailySweep(req.Context())
+		// Detached context: req.Context() is canceled as soon as the 202
+		// response is written, which would abort the sweep mid-flight.
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		defer cancel()
+		result, err := r.service.RunDailySweep(ctx)
 		if err != nil {
 			log.Printf("admin scan error: %v", err)
 			return
 		}
-		r.service.RecordSweep(req.Context(), result)
+		r.service.RecordSweep(ctx, result)
 	}()
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "scan started"})
+}
+
+// GET /api/admin/events — recent audit events, newest first.
+func (r *Router) handleAdminEvents(w http.ResponseWriter, req *http.Request) {
+	limit, _ := strconv.Atoi(req.URL.Query().Get("limit"))
+	events, err := r.repo.ListEvents(req.Context(), limit)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, events)
 }

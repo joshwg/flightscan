@@ -166,6 +166,29 @@ func (f *FlightSearch) Validate() error {
 	return nil
 }
 
+// ─── Event log ────────────────────────────────────────────────────────────────
+
+// Event types recorded in the event_log table.
+const (
+	EventManualScan    = "manual_scan"    // admin clicked Scan Now
+	EventNightlyScan   = "nightly_scan"   // scheduled daily sweep ran
+	EventSearchCreated = "search_created" // a user added a flight search
+)
+
+// Event is one row in the audit event log.
+type Event struct {
+	ID         int64     `json:"id"`
+	OccurredAt time.Time `json:"occurredAt"`
+	EventType  string    `json:"eventType"`
+	// UserID/Username identify who triggered the event; zero/empty for
+	// system-initiated events like the nightly scan.
+	UserID   int64  `json:"userId,omitempty"`
+	Username string `json:"username,omitempty"`
+	// SearchID links the event to a flight search when applicable.
+	SearchID int64  `json:"searchId,omitempty"`
+	Detail   string `json:"detail"`
+}
+
 // ─── PriceSnapshot & Notification ─────────────────────────────────────────────
 
 // ─── Admin status ────────────────────────────────────────────────────────────

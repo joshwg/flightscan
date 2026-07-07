@@ -2,8 +2,11 @@ package search
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"time"
+
+	"flightscan/apps/api/internal/model"
 )
 
 type Scheduler struct {
@@ -28,10 +31,19 @@ func (s *Scheduler) Start(ctx context.Context) {
 			result, err := s.service.RunDailySweep(ctx)
 			if err != nil {
 				log.Printf("scheduler: sweep error: %v", err)
+				s.service.LogEvent(ctx, model.Event{
+					EventType: model.EventNightlyScan,
+					Detail:    fmt.Sprintf("nightly scan failed: %v", err),
+				})
 			} else {
 				log.Printf("scheduler: sweep complete — %d searches, %d unique routes, %d improved, %d errors",
 					result.TotalSearches, result.UniqueRoutes, result.Improved, result.Errors)
 				s.service.RecordSweep(ctx, result)
+				s.service.LogEvent(ctx, model.Event{
+					EventType: model.EventNightlyScan,
+					Detail: fmt.Sprintf("nightly scan complete: %d searches, %d unique routes, %d improved, %d errors",
+						result.TotalSearches, result.UniqueRoutes, result.Improved, result.Errors),
+				})
 			}
 		}
 	}
