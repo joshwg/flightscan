@@ -3,7 +3,7 @@
 
 # build.sh - Build script for FlightScan API.
 # Usage: ./build.sh [target] [options]
-# Targets: local, linux, windows, darwin, all, clean
+# Targets: local, linux, windows, darwin, all, package, clean
 # Options: dev, --dev (development build), release, --release (optimized build)
 
 set -e
@@ -15,13 +15,27 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
-# Paths — API module lives at apps/api relative to this script
+# Paths — apps live relative to this script
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 API_DIR="$SCRIPT_DIR/apps/api"
+WEB_DIR="$SCRIPT_DIR/apps/web"
+MOBILE_DIR="$SCRIPT_DIR/apps/mobile"
+CONFIG_FILE="$SCRIPT_DIR/config.json"
 
 # Project information
 PROJECT_NAME="flightscan"
-VERSION=$(date +"%Y.%m.%d")
+
+# config.json at the repo root is the single source of truth for the version —
+# apps/web/package.json and apps/mobile/package.json are kept in sync with it
+# (see sync_package_versions below), and this script uses it directly.
+if [[ -f "$CONFIG_FILE" ]]; then
+    VERSION=$(grep -o '"version"[[:space:]]*:[[:space:]]*"[^"]*"' "$CONFIG_FILE" | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+fi
+if [[ -z "${VERSION:-}" ]]; then
+    echo -e "${RED}[ERROR]${NC} Could not read \"version\" from ${CONFIG_FILE}"
+    exit 1
+fi
+
 BUILD_TIME=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 GIT_COMMIT=$(git -C "$SCRIPT_DIR" rev-parse --short HEAD 2>/dev/null || echo "unknown")
 
@@ -32,7 +46,8 @@ LDFLAGS_DEV=""
 # Default values
 TARGET="local"
 BUILD_TYPE="dev"
-OUTPUT_DIR="$SCRIPT_DIR/bin"
+OUTPUT_DIR="$SCRIPT_DIR/dist"
+SKIP_TESTS=false
 
 # Parse command line arguments
 while [[ $# -gt 0 ]]; do
@@ -45,15 +60,19 @@ while [[ $# -gt 0 ]]; do
             BUILD_TYPE="release"
             shift
             ;;
-        local|linux|windows|darwin|all|clean)
+        --skip-tests|skip-tests)
+            SKIP_TESTS=true
+            shift
+            ;;
+        local|linux|windows|darwin|all|package|clean)
             TARGET="$1"
             shift
             ;;
         *)
             echo -e "${RED}Unknown option: $1${NC}"
             echo "Usage: $0 [target] [options]"
-            echo "Targets: local, linux, windows, darwin, all, clean"
-            echo "Options: dev, --dev (development build), release, --release (optimized build)"
+            echo "Targets: local, linux, windows, darwin, all, package, clean"
+            echo "Options: dev, --dev (development build), release, --release (optimized build), --skip-tests (skip running tests)"
             exit 1
             ;;
     esac
@@ -109,6 +128,10 @@ build_target() {
 
 # Run tests from the API module directory
 run_tests() {
+    if [[ "${SKIP_TESTS}" == "true" ]]; then
+        print_warning "Skipping tests (--skip-tests)"
+        return
+    fi
     print_info "Running tests..."
     local test_result=0
     ( cd "$API_DIR" && go test ./... ) || test_result=$?
@@ -121,10 +144,100 @@ run_tests() {
     fi
 }
 
+# ─── Version sync ─────────────────────────────────────────────────────────────
+# Keep each package's package.json "version" field in sync with config.json.
+sync_package_versions() {
+    local pkg
+    for pkg in "$WEB_DIR/package.json" "$MOBILE_DIR/package.json"; do
+        if [[ -f "$pkg" ]]; then
+            sed -i -E "s/(\"version\"[[:space:]]*:[[:space:]]*)\"[^\"]*\"/\1\"${VERSION}\"/" "$pkg"
+        fi
+    done
+    print_info "Synced package.json versions to ${VERSION}"
+}
+
+# ─── Deploy packaging ─────────────────────────────────────────────────────────
+WEB_DIST_DIR="$WEB_DIR/dist/flightscan-web"
+
+# Build the Angular production bundle.
+build_web() {
+    print_info "Building Angular production bundle..."
+    ( cd "$WEB_DIR" && npm run build:prod )
+    print_success "Angular build complete"
+}
+
+# Tar up the built Angular static files — just the production bundle, nothing else.
+tar_web() {
+    if [[ ! -d "${WEB_DIST_DIR}/browser" ]]; then
+        print_error "Angular build output not found at ${WEB_DIST_DIR}/browser — did the build fail?"
+        exit 1
+    fi
+    print_info "Archiving web build..."
+    tar -czf "${OUTPUT_DIR}/flightscan-web.tar.gz" \
+        -C "${WEB_DIST_DIR}" --transform 's,^browser,web,' browser
+    print_success "Created ${OUTPUT_DIR}/flightscan-web.tar.gz"
+}
+
+# Assemble everything needed for a production deploy — the linux binary and the
+# web bundle — into one reviewable tarball. Stages into a fresh temp dir and
+# copies only the named artifacts, so nothing extraneous (stray binaries from
+# earlier builds, source, .git, node_modules, dev artifacts) ends up inside it.
+package_deploy() {
+    local binary="${OUTPUT_DIR}/${PROJECT_NAME}-linux-amd64"
+    if [[ ! -f "$binary" ]]; then
+        print_error "Missing ${binary} — build it first."
+        exit 1
+    fi
+    if [[ ! -f "${OUTPUT_DIR}/flightscan-web.tar.gz" ]]; then
+        print_error "Missing ${OUTPUT_DIR}/flightscan-web.tar.gz — build it first."
+        exit 1
+    fi
+
+    local stage
+    stage="$(mktemp -d)"
+    trap 'rm -rf "$stage"' RETURN
+
+    cp "$binary" "$stage/flightscan"
+    cp "${OUTPUT_DIR}/flightscan-web.tar.gz" "$stage/"
+
+    cat > "$stage/MANIFEST.txt" <<EOF
+FlightScan deploy package
+  version:    ${VERSION}
+  git commit: ${GIT_COMMIT}
+  built:      ${BUILD_TIME}
+  build type: ${BUILD_TYPE}
+
+Contents:
+  flightscan            - Go API binary (linux/amd64)
+  flightscan-web.tar.gz - Angular production bundle (extracts to a "web/" dir)
+
+Deploy (see "Deploy FlightScan to EC2.docx" — adjust host/paths as needed):
+  scp flightscan ubuntu@flightscan.new-leaf.com:~/flightscan
+  ssh ubuntu@flightscan.new-leaf.com \\
+    "sudo mv ~/flightscan /usr/local/bin/flightscan && \\
+     sudo chmod +x /usr/local/bin/flightscan && \\
+     sudo systemctl restart flightscan"
+
+  tar xzf flightscan-web.tar.gz
+  rsync -av --delete web/ ubuntu@flightscan.new-leaf.com:/var/www/flightscan/
+EOF
+
+    local pkg_name="${PROJECT_NAME}-deploy-${VERSION}-${GIT_COMMIT}.tar.gz"
+    tar -czf "${OUTPUT_DIR}/${pkg_name}" -C "$stage" .
+    print_success "Created ${OUTPUT_DIR}/${pkg_name}"
+
+    print_info "Package contents:"
+    tar -tzf "${OUTPUT_DIR}/${pkg_name}" | sed 's|^\./||' | grep -v '^$'
+}
+
 # Ensure output directory exists
 mkdir -p "${OUTPUT_DIR}"
 
 # Main build logic
+if [[ "${TARGET}" != "clean" ]]; then
+    sync_package_versions
+fi
+
 case "${TARGET}" in
     "clean")
         clean_build
@@ -159,11 +272,21 @@ case "${TARGET}" in
         build_target "darwin" "amd64" "${PROJECT_NAME}-darwin-amd64"
         build_target "darwin" "arm64" "${PROJECT_NAME}-darwin-arm64"
         ;;
+    "package")
+        if [[ "${BUILD_TYPE}" == "dev" ]]; then
+            print_warning "Packaging without --release — binary will be unstripped/larger. Add --release for a production deploy."
+        fi
+        run_tests
+        build_target "linux" "amd64" "${PROJECT_NAME}-linux-amd64"
+        build_web
+        tar_web
+        package_deploy
+        ;;
     *)
         print_error "Unknown target: ${TARGET}"
         echo "Usage: $0 [target] [options]"
-        echo "Targets: local, linux, windows, darwin, all, clean"
-        echo "Options: --dev (development build), --release (optimized build)"
+        echo "Targets: local, linux, windows, darwin, all, package, clean"
+        echo "Options: --dev (development build), --release (optimized build), --skip-tests (skip running tests)"
         exit 1
         ;;
 esac

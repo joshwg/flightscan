@@ -147,6 +147,20 @@ const ERROR_MSG   = 'text-red-600 text-xs mt-1';
           </div>
         </div>
 
+        <!-- Fare sub-tier (United branded fares) -->
+        <div>
+          <label class="${LABEL}" for="s-fare-subtype">Fare type</label>
+          <select id="s-fare-subtype" formControlName="fareSubtype" class="${SELECT_CLS}">
+            <option value="any">Any fare type</option>
+            <option value="basic">Basic</option>
+            <option value="standard">Standard</option>
+            <option value="flexible">Flexible</option>
+          </select>
+          <p class="text-xs text-gray-400 mt-1">
+            Basic / Standard / Flexible apply to United fares only; other airlines are unaffected.
+          </p>
+        </div>
+
         <!-- Direct only -->
         <label class="flex items-center gap-2 text-sm cursor-pointer select-none">
           <input type="checkbox" formControlName="directOnly"
@@ -332,6 +346,7 @@ export class SearchFormDialogComponent implements OnInit {
     {
       title:               ['', Validators.required],
       cabinClass:          ['economy', Validators.required],
+      fareSubtype:         ['any'],
       originAirport:       ['', [Validators.required, airportValidator]],
       destinationAirport:  ['', [Validators.required, airportValidator]],
       directOnly:          [false],
@@ -395,6 +410,7 @@ export class SearchFormDialogComponent implements OnInit {
       this.form.patchValue({
         title:               s.title,
         cabinClass:          s.cabinClass,
+        fareSubtype:         s.fareSubtype ?? 'any',
         originAirport:       s.originAirport,
         destinationAirport:  s.destinationAirport,
         directOnly:          s.directOnly,
@@ -477,6 +493,7 @@ export class SearchFormDialogComponent implements OnInit {
     const payload: Omit<FlightSearch, 'id' | 'userId' | 'createdAt'> = {
       title:               v.title!,
       cabinClass:          v.cabinClass as FlightSearch['cabinClass'],
+      fareSubtype:         (v.fareSubtype ?? 'any') as FlightSearch['fareSubtype'],
       originAirport:       (v.originAirport ?? '').toUpperCase(),
       destinationAirport:  (v.destinationAirport ?? '').toUpperCase(),
       directOnly:          !!v.directOnly,

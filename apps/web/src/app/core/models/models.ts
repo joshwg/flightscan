@@ -1,4 +1,6 @@
 export type CabinClass = 'economy' | 'plus' | 'business' | 'first';
+/** Branded fare sub-tier within a cabin class. Only applies to United offers. */
+export type FareSubtype = 'any' | 'basic' | 'standard' | 'flexible';
 export type TripType = 'one_way' | 'round_trip';
 export type FlexDays = 0 | 1 | 2 | 3;
 
@@ -22,6 +24,8 @@ export interface FlightSearch {
   userId: number;
   title: string;
   cabinClass: CabinClass;
+  /** Fare sub-tier filter; 'any' (default) accepts every fare. United only. */
+  fareSubtype?: FareSubtype;
   originAirport: string;
   destinationAirport: string;
   includeAirlines: string[];

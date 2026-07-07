@@ -81,6 +81,10 @@ function buildSparkline(series: DailyPrice[], minP: number, maxP: number): Spark
           <span class="bg-gray-100 text-gray-600 px-2.5 py-0.5 rounded-full text-xs font-semibold">One Way</span>
         }
         <span [class]="cabin.css + ' px-2.5 py-0.5 rounded-full text-xs font-semibold'">{{ cabin.label }}</span>
+        @if (fareSubtypeLabel) {
+          <span class="bg-indigo-100 text-indigo-700 px-2.5 py-0.5 rounded-full text-xs font-semibold"
+                title="United fares only">{{ fareSubtypeLabel }}</span>
+        }
         @if (search.directOnly) {
           <span class="bg-green-100 text-green-700 px-2.5 py-0.5 rounded-full text-xs font-semibold">Direct</span>
         }
@@ -344,6 +348,12 @@ export class SearchCardComponent implements OnInit, OnChanges {
   }
 
   get cabin():   CabinMeta { return cabinMeta(this.search.cabinClass); }
+  /** "Basic" / "Standard" / "Flexible" badge; empty when the search accepts any fare. */
+  get fareSubtypeLabel(): string {
+    const f = this.search.fareSubtype;
+    if (!f || f === 'any') return '';
+    return f.charAt(0).toUpperCase() + f.slice(1) + ' (UA)';
+  }
   get include(): string[]  { return this.search.includeAirlines ?? []; }
   get exclude(): string[]  { return this.search.excludeAirlines ?? []; }
 

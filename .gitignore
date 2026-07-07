@@ -13,8 +13,7 @@
 **/ios/
 
 # ── Go ────────────────────────────────────────────────────────────────────────
-# Build output
-bin/
+# Build output goes to top-level dist/ (already covered by **/dist/ above)
 # Local dev databases (prod DB lives on Railway volume)
 *.db
 *.db-shm

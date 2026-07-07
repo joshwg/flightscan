@@ -136,6 +136,11 @@ func (d *DuffelProvider) FetchPrice(ctx context.Context, fs model.FlightSearch) 
 			return !excluded[o.Owner.IATACode]
 		})
 	}
+	if fs.FareSubtype != "" && fs.FareSubtype != "any" {
+		offers = filterOffers(offers, func(o duffelOffer) bool {
+			return offerMatchesFareSubtype(o, fs.FareSubtype)
+		})
+	}
 	if fs.DirectOnly {
 		offers = filterOffers(offers, func(o duffelOffer) bool {
 			for _, sl := range o.Slices {
@@ -174,8 +179,68 @@ func (d *DuffelProvider) FetchPrice(ctx context.Context, fs model.FlightSearch) 
 			"airlineName":   best.Owner.Name,
 			"departureDate": departureDate,
 			"totalAmount":   best.TotalAmount,
+			"fareBrand":     fareBrandSummary(best),
 		},
 	}, nil
+}
+
+// ─── Fare subtype (branded fares) ────────────────────────────────────────────
+
+// unitedIATA is the only carrier whose branded sub-tiers (Basic/Standard/
+// Flexible) FlightScan currently understands. Offers owned by any other
+// airline always pass the fare-subtype filter unchanged.
+const unitedIATA = "UA"
+
+// offerMatchesFareSubtype reports whether the offer satisfies the requested
+// fare sub-tier ("basic", "standard", or "flexible"). Non-United offers always
+// match — the sub-tier concept only applies to United's branded fares.
+// A United offer matches when every slice's fare brand classifies to the
+// requested tier (round trips can mix brands per direction; we only accept
+// offers that are the requested tier in both directions).
+func offerMatchesFareSubtype(o duffelOffer, subtype string) bool {
+	if o.Owner.IATACode != unitedIATA {
+		return true
+	}
+	for _, sl := range o.Slices {
+		if classifyFareBrand(sl.FareBrandName) != subtype {
+			return false
+		}
+	}
+	return true
+}
+
+// classifyFareBrand maps a Duffel fare_brand_name to one of FlightScan's
+// sub-tiers. United brands seen via Duffel/NDC include "Basic Economy",
+// "Economy", "Economy Flexible", "Economy Fully Refundable", and cabin
+// variants like "Business Flexible".
+//   - contains "basic"                  → basic
+//   - contains "flex" or "refundable"   → flexible
+//   - anything else (incl. unknown/"")  → standard
+func classifyFareBrand(brand string) string {
+	b := strings.ToLower(brand)
+	switch {
+	case strings.Contains(b, "basic"):
+		return "basic"
+	case strings.Contains(b, "flex"), strings.Contains(b, "refundable"):
+		return "flexible"
+	default:
+		return "standard"
+	}
+}
+
+// fareBrandSummary joins the offer's per-slice fare brand names for the raw
+// payload, e.g. "Basic Economy" or "Economy / Economy Flexible".
+func fareBrandSummary(o duffelOffer) string {
+	var brands []string
+	for _, sl := range o.Slices {
+		if sl.FareBrandName != "" {
+			brands = append(brands, sl.FareBrandName)
+		}
+	}
+	if len(brands) == 2 && brands[0] == brands[1] {
+		brands = brands[:1]
+	}
+	return strings.Join(brands, " / ")
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -243,7 +308,8 @@ type duffelSegment struct {
 }
 
 type duffelOfferSlice struct {
-	Segments []duffelSegment `json:"segments"`
+	Segments      []duffelSegment `json:"segments"`
+	FareBrandName string          `json:"fare_brand_name"` // e.g. "Basic Economy", "Economy Flexible"
 }
 
 type duffelOffer struct {

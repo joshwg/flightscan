@@ -353,11 +353,11 @@ func (r *Repository) CreateSearch(ctx context.Context, search model.FlightSearch
 	search.CreatedAt = time.Now().UTC()
 	result, err := r.db.ExecContext(ctx,
 		`INSERT INTO flight_searches (
-			user_id, title, cabin_class, origin_airport, destination_airport, trip_type,
+			user_id, title, cabin_class, fare_subtype, origin_airport, destination_airport, trip_type,
 			direct_only, departure_date, departure_flex_days, return_date, return_flex_days,
 			active, created_at
-		 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		search.UserID, search.Title, search.CabinClass,
+		 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		search.UserID, search.Title, search.CabinClass, fareSubtypeOrAny(search.FareSubtype),
 		strings.ToUpper(search.OriginAirport), strings.ToUpper(search.DestinationAirport),
 		search.TripType, boolToInt(search.DirectOnly),
 		search.DepartureDate.Format("2006-01-02"), search.DepartureFlexDays,
@@ -441,10 +441,10 @@ func (r *Repository) GetSearch(ctx context.Context, searchID int64) (model.Fligh
 func (r *Repository) UpdateSearch(ctx context.Context, searchID int64, search model.FlightSearch) (model.FlightSearch, error) {
 	result, err := r.db.ExecContext(ctx,
 		`UPDATE flight_searches SET
-			title=?, cabin_class=?, origin_airport=?, destination_airport=?, trip_type=?,
+			title=?, cabin_class=?, fare_subtype=?, origin_airport=?, destination_airport=?, trip_type=?,
 			direct_only=?, departure_date=?, departure_flex_days=?, return_date=?, return_flex_days=?, active=?
 		 WHERE id=?`,
-		search.Title, search.CabinClass,
+		search.Title, search.CabinClass, fareSubtypeOrAny(search.FareSubtype),
 		strings.ToUpper(search.OriginAirport), strings.ToUpper(search.DestinationAirport),
 		search.TripType, boolToInt(search.DirectOnly),
 		search.DepartureDate.Format("2006-01-02"), search.DepartureFlexDays,
@@ -762,9 +762,18 @@ func scanUser(s userScanner) (model.User, error) {
 	return u, nil
 }
 
-const searchSelect = `SELECT id, user_id, title, cabin_class, origin_airport, destination_airport, trip_type,
+const searchSelect = `SELECT id, user_id, title, cabin_class, fare_subtype, origin_airport, destination_airport, trip_type,
 	direct_only, departure_date, departure_flex_days, return_date, return_flex_days, active, created_at
 	FROM flight_searches`
+
+// fareSubtypeOrAny guards against writing an empty string for rows created by
+// callers that bypass model.Validate (e.g. tests).
+func fareSubtypeOrAny(s string) string {
+	if s == "" {
+		return "any"
+	}
+	return s
+}
 
 func scanSearch(s searchScanner) (model.FlightSearch, error) {
 	var f model.FlightSearch
@@ -773,7 +782,7 @@ func scanSearch(s searchScanner) (model.FlightSearch, error) {
 	var returnDate sql.NullString
 	var createdAt string
 
-	if err := s.Scan(&f.ID, &f.UserID, &f.Title, &f.CabinClass, &f.OriginAirport, &f.DestinationAirport,
+	if err := s.Scan(&f.ID, &f.UserID, &f.Title, &f.CabinClass, &f.FareSubtype, &f.OriginAirport, &f.DestinationAirport,
 		&f.TripType, &directOnly, &departureDate, &f.DepartureFlexDays, &returnDate, &f.ReturnFlexDays,
 		&active, &createdAt); err != nil {
 		return model.FlightSearch{}, err

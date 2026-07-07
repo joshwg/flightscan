@@ -31,6 +31,7 @@ func Migrate(ctx context.Context, database *sql.DB) error {
 			user_id               INTEGER NOT NULL,
 			title                 TEXT NOT NULL,
 			cabin_class           TEXT NOT NULL,
+			fare_subtype          TEXT NOT NULL DEFAULT 'any',
 			origin_airport        TEXT NOT NULL,
 			destination_airport   TEXT NOT NULL,
 			trip_type             TEXT NOT NULL,
@@ -127,6 +128,7 @@ func Migrate(ctx context.Context, database *sql.DB) error {
 		{"price_snapshots", "flight_date",    "TEXT NOT NULL DEFAULT ''"},
 		{"price_snapshots", "return_date",    "TEXT"},                      // NULL for one-way
 		{"price_snapshots", "snapshot_type",  "TEXT NOT NULL DEFAULT ''"},  // 'exact' or 'best'
+		{"flight_searches", "fare_subtype",   "TEXT NOT NULL DEFAULT 'any'"}, // 'any', 'basic', 'standard', 'flexible'
 	}
 	for _, c := range addCols {
 		_, err := database.ExecContext(ctx,

@@ -15,6 +15,11 @@ var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_.-]{3,30}$`)
 var allowedCabinClasses = []string{"economy", "plus", "business", "first"}
 var allowedTripTypes = []string{"one_way", "round_trip"}
 
+// Fare sub-tiers within a cabin class. Only some airlines expose branded
+// sub-tiers (currently United via Duffel: Basic / Standard / Flexible);
+// "any" accepts every fare and is the default.
+var allowedFareSubtypes = []string{"any", "basic", "standard", "flexible"}
+
 // ─── User ─────────────────────────────────────────────────────────────────────
 
 type User struct {
@@ -78,6 +83,10 @@ type FlightSearch struct {
 	UserID             int64      `json:"userId"`
 	Title              string     `json:"title"`
 	CabinClass         string     `json:"cabinClass"`
+	// FareSubtype narrows the fare to a branded sub-tier within the cabin
+	// class: "any" (default), "basic", "standard", or "flexible".
+	// Providers apply it only to airlines that expose branded fares (United).
+	FareSubtype        string     `json:"fareSubtype"`
 	OriginAirport      string     `json:"originAirport"`
 	DestinationAirport string     `json:"destinationAirport"`
 	IncludeAirlines    []string   `json:"includeAirlines"`
@@ -101,6 +110,13 @@ func (f *FlightSearch) Validate() error {
 	}
 	if !slices.Contains(allowedCabinClasses, f.CabinClass) {
 		return fmt.Errorf("cabinClass must be one of %v", allowedCabinClasses)
+	}
+	f.FareSubtype = strings.ToLower(strings.TrimSpace(f.FareSubtype))
+	if f.FareSubtype == "" {
+		f.FareSubtype = "any"
+	}
+	if !slices.Contains(allowedFareSubtypes, f.FareSubtype) {
+		return fmt.Errorf("fareSubtype must be one of %v", allowedFareSubtypes)
 	}
 	f.OriginAirport = strings.ToUpper(f.OriginAirport)
 	f.DestinationAirport = strings.ToUpper(f.DestinationAirport)
